@@ -5,3 +5,8 @@ node_modules/
 .DS_Store
 dist/
 coverage/
+
+# Gemini CLI local state
+.gemini/
+# GitHub App credentials
+gha-creds-*.json
