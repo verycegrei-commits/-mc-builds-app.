@@ -39,11 +39,16 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           REPOSITORY: ${{ github.repository }}
-        run: gh issue comment "$ISSUE_NUMBER" --repo "$REPOSITORY" --body "🤖 Gemini received your request. Follow progress in the Actions tab. Code changes require a separate approval of Gemini's plan."
+        run: gh issue comment "$ISSUE_NUMBER" --repo "$REPOSITORY" --body "🤖 Gemini received your request. Follow progress in the Actions tab. Code changes require approval of the exact plan comment."
 
   invoke:
     needs: dispatch
     if: needs.dispatch.outputs.command == 'invoke'
+    permissions:
+      contents: read
+      id-token: write
+      issues: write
+      pull-requests: write
     uses: ./.github/workflows/gemini-invoke.yml
     with:
       additional_context: ${{ needs.dispatch.outputs.context }}
@@ -52,6 +57,11 @@ jobs:
   plan-execute:
     needs: dispatch
     if: needs.dispatch.outputs.command == 'approve'
+    permissions:
+      contents: write
+      id-token: write
+      issues: write
+      pull-requests: write
     uses: ./.github/workflows/gemini-plan-execute.yml
     with:
       additional_context: ${{ needs.dispatch.outputs.context }}
