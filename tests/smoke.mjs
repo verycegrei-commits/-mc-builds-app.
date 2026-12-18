@@ -14,6 +14,11 @@ assert.ok(html.includes("tg.ready()"), "Telegram WebApp ready() is called");
 assert.ok(html.includes("tg.expand()"), "Telegram WebApp expand() is called");
 assert.ok(html.includes("three.min.js"), "Three.js is loaded");
 assert.ok(html.includes("OrbitControls.js"), "OrbitControls is loaded");
+assert.ok(html.includes("function fitCameraToObject("), "camera is automatically fitted to the full model bounds");
+assert.ok(html.includes("new THREE.Box3().setFromObject(object)"), "camera fitting uses Three.js bounding box");
+assert.ok(html.includes("controls.minDistance = Math.max(sphere.radius"), "OrbitControls minimum distance scales with model size");
+assert.ok(html.includes("controls.maxDistance = Math.max(sphere.radius"), "OrbitControls maximum distance scales with model size");
+assert.ok(html.includes("fitCameraToObject(scene)"), "camera is refitted after viewport resize");
 assert.ok(html.includes('localStorage.setItem("mc_res_demo"'), "resource checklist persists locally");
 
 const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
