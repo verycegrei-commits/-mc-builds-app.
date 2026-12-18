@@ -36,7 +36,7 @@ assert.ok(html.includes("tex.magFilter=THREE.NearestFilter"), "pixel art uses ne
 assert.ok(html.includes("tex.minFilter=THREE.NearestFilter"), "pixel art uses nearest-neighbor minification");
 assert.ok(html.includes("tex.generateMipmaps=false"), "pixel textures disable mipmaps");
 assert.ok(html.includes("new THREE.Vector3(0.0, 0.42, 1.0).normalize()"), "initial camera faces the entrance facade on +Z");
-assert.ok(html.includes('kind === "oak_log"'), "oak logs use separate bark and end-grain face materials");
+assert.ok(html.includes('kind==="oak_log"'), "oak logs use separate bark and end-grain face materials");
 assert.ok(html.includes("opacity: glass ? 0.45 : 1"), "glass uses translucent material");
 
 assert.ok(html.includes("new THREE.Box3().setFromObject(object)"), "camera fitting uses Three.js bounding box");
