@@ -1,81 +1,307 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#101710">
-  <meta name="description" content="Каталог построек Minecraft с 3D-просмотром и подсчётом ресурсов.">
-  <title>BlockBuilds — постройки Minecraft</title>
-  <link rel="stylesheet" href="./styles.css">
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#181a1f" />
+  <meta name="description" content="Интерактивная 3D-демонстрация стартового дома Minecraft." />
+  <title>Minecraft 3D Постройки</title>
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    :root {
+      --bg: var(--tg-theme-bg-color, #181a1f);
+      --card: var(--tg-theme-secondary-bg-color, #232730);
+      --text: var(--tg-theme-text-color, #f1f3f5);
+      --hint: var(--tg-theme-hint-color, #9aa4b2);
+      --accent: var(--tg-theme-button-color, #4ade80);
+      --accent-text: var(--tg-theme-button-text-color, #0f172a);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 24px;
+    }
+    header {
+      padding: 14px 16px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    header h1 { font-size: 18px; font-weight: 700; }
+    .badge {
+      font-size: 11px;
+      padding: 4px 8px;
+      border-radius: 999px;
+      background: rgba(74, 222, 128, 0.16);
+      color: var(--accent);
+      font-weight: 600;
+    }
+    #viewer {
+      width: calc(100% - 24px);
+      height: 300px;
+      margin: 0 12px;
+      border-radius: 16px;
+      overflow: hidden;
+      background: #111318;
+      border: 1px solid rgba(255,255,255,0.08);
+      position: relative;
+      touch-action: none;
+    }
+    #viewer canvas { display: block; }
+    .panel {
+      margin: 12px;
+      padding: 14px;
+      border-radius: 16px;
+      background: var(--card);
+    }
+    .panel-title {
+      font-size: 14px;
+      font-weight: 700;
+      margin-bottom: 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .layer-row { display: flex; align-items: center; gap: 10px; }
+    input[type="range"] { flex: 1; accent-color: var(--accent); }
+    .hint { font-size: 12px; color: var(--hint); margin-top: 6px; line-height: 1.4; }
+    .res-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 9px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.06);
+      font-size: 14px;
+    }
+    .res-item:last-child { border-bottom: none; }
+    .res-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
+    .res-left input[type="checkbox"] {
+      width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent);
+    }
+    .res-done { text-decoration: line-through; opacity: 0.55; }
+    .res-count { font-size: 12px; color: var(--hint); font-weight: 600; white-space: nowrap; }
+    .error { margin: 12px; padding: 12px; color: #fecaca; background: #7f1d1d; border-radius: 12px; }
+  </style>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="./" aria-label="BlockBuilds">
-        <span class="brand-mark">▦</span>
-        <span>Block<span class="brand-accent">Builds</span></span>
-      </a>
-      <span class="telegram-pill" id="connection-status">WEB DEMO</span>
-    </header>
+  <header>
+    <h1>Стартовый дом 7×7</h1>
+    <span class="badge">3D Разбор</span>
+  </header>
 
-    <main>
-      <section class="hero">
-        <p class="eyebrow">ТВОЙ МИР · ТВОИ ПРАВИЛА</p>
-        <h1>Строй <span>масштабнее.</span></h1>
-        <p class="hero-copy">Находи идеи, изучай постройки в 3D и собирай свой список ресурсов.</p>
-        <label class="search-wrap">
-          <span aria-hidden="true">⌕</span>
-          <input id="search-input" type="search" placeholder="Найти постройку..." autocomplete="off">
-        </label>
-      </section>
+  <div id="viewer" aria-label="Интерактивная 3D-модель дома"></div>
 
-      <section class="catalog-section">
-        <div class="section-heading">
-          <div><p class="eyebrow">КОЛЛЕКЦИЯ</p><h2>Популярные постройки</h2></div>
-          <span class="count-label" id="build-count">0 построек</span>
-        </div>
-        <div class="category-row" id="category-row" aria-label="Категории">
-          <button class="chip active" data-category="all">Все</button>
-          <button class="chip" data-category="house">Дома</button>
-          <button class="chip" data-category="medieval">Средневековье</button>
-          <button class="chip" data-category="modern">Современные</button>
-        </div>
-        <div class="build-grid" id="build-grid" aria-live="polite">
-          <p class="muted">Загружаем каталог…</p>
-        </div>
-      </section>
-    </main>
-
-    <nav class="bottom-nav" aria-label="Основная навигация">
-      <a class="nav-item selected" href="#catalog"><span>▦</span>Каталог</a>
-      <a class="nav-item" href="#saved" id="saved-nav"><span>♡</span>Избранное</a>
-      <a class="nav-item" href="#profile"><span>◉</span>Профиль</a>
-    </nav>
+  <div class="panel">
+    <div class="panel-title">
+      <span>Разрез по слоям (Y)</span>
+      <span id="layerLabel">6 / 6</span>
+    </div>
+    <div class="layer-row">
+      <input id="layerSlider" type="range" min="1" max="6" value="6" aria-label="Высота разреза" />
+    </div>
+    <div class="hint">Крути модель пальцем. Двигай ползунок вниз, чтобы увидеть интерьер внутри.</div>
   </div>
 
-  <dialog id="build-dialog" class="build-dialog">
-    <div class="dialog-head">
-      <button class="icon-button" id="close-dialog" aria-label="Закрыть">✕</button>
-      <span class="eyebrow">ПРОСМОТР ПОСТРОЙКИ</span>
-      <button class="icon-button" id="save-build" aria-label="Добавить в избранное">♡</button>
+  <div class="panel">
+    <div class="panel-title">
+      <span>Что нужно для постройки</span>
+      <span class="res-count" id="progressLabel">0 / 6</span>
     </div>
-    <div class="dialog-content">
-      <h2 id="detail-title">Постройка</h2>
-      <p id="detail-description" class="muted"></p>
-      <div class="viewer-frame">
-        <div id="viewer" aria-label="Интерактивная 3D-модель постройки"></div>
-        <div class="viewer-hint">Перетаскивай для вращения · Свайп для обзора</div>
-      </div>
-      <div class="layer-control">
-        <div class="layer-label"><span>Слои постройки</span><strong id="layer-value">Все слои</strong></div>
-        <input id="layer-slider" type="range" min="1" max="5" value="5">
-      </div>
-      <div class="resource-head"><h3>Материалы</h3><span class="estimate-tag">ОЦЕНКА</span></div>
-      <div id="resource-list" class="resource-list"></div>
-      <p class="fine-print">Количество блоков ориентировочное. Точный расчёт появится после импорта схемы Minecraft.</p>
-    </div>
-  </dialog>
-  <script type="module" src="./app.js"></script>
+    <div id="resourceList"></div>
+  </div>
+
+  <script>
+    (() => {
+      const tg = window.Telegram && window.Telegram.WebApp;
+      if (tg) {
+        tg.ready();
+        tg.expand();
+      }
+
+      const container = document.getElementById("viewer");
+      const slider = document.getElementById("layerSlider");
+      const layerLabel = document.getElementById("layerLabel");
+      const listEl = document.getElementById("resourceList");
+      const progressEl = document.getElementById("progressLabel");
+
+      if (!window.THREE || !container) {
+        container.innerHTML = '<p class="error">Не удалось загрузить 3D-библиотеку. Проверь подключение к интернету и обнови страницу.</p>';
+        return;
+      }
+
+      const blocks = [];
+      function addBlock(x, y, z, color) { blocks.push({ x, y, z, color }); }
+
+      // Фундамент (y = 0)
+      for (let x = -3; x <= 3; x++) {
+        for (let z = -3; z <= 3; z++) addBlock(x, 0, z, 0x6b7280);
+      }
+
+      // Стены (y = 1..3)
+      for (let y = 1; y <= 3; y++) {
+        for (let x = -3; x <= 3; x++) {
+          for (let z = -3; z <= 3; z++) {
+            const isEdge = Math.abs(x) === 3 || Math.abs(z) === 3;
+            const isCorner = Math.abs(x) === 3 && Math.abs(z) === 3;
+            if (!isEdge) continue;
+            if (z === 3 && x === 0 && (y === 1 || y === 2)) continue;
+            if (y === 2 && (x === -2 || x === 2) && z === 3) {
+              addBlock(x, y, z, 0x93c5fd);
+              continue;
+            }
+            if (y === 2 && x === 0 && z === -3) {
+              addBlock(x, y, z, 0x93c5fd);
+              continue;
+            }
+            addBlock(x, y, z, isCorner ? 0x5c3a21 : 0xb47b44);
+          }
+        }
+      }
+
+      // Упрощённые предметы интерьера
+      addBlock(-2, 1, -2, 0xef4444);
+      addBlock(-1, 1, -2, 0xef4444);
+      addBlock(2, 1, -2, 0xd97706);
+      addBlock(1, 1, -2, 0x92400e);
+      addBlock(2, 1, -1, 0x4b5563);
+
+      // Упрощённая плоская крыша (y = 4..5)
+      for (let x = -3; x <= 3; x++) {
+        for (let z = -3; z <= 3; z++) addBlock(x, 4, z, 0x7c2d12);
+      }
+      for (let x = -2; x <= 2; x++) {
+        for (let z = -2; z <= 2; z++) addBlock(x, 5, z, 0x9a3412);
+      }
+
+      const scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x111318);
+      const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
+      camera.position.set(10, 9, 12);
+
+      let renderer;
+      try {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+      } catch (error) {
+        container.innerHTML = '<p class="error">Браузер не смог запустить WebGL для 3D-просмотра.</p>';
+        return;
+      }
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      container.appendChild(renderer.domElement);
+
+      const controls = new THREE.OrbitControls(camera, renderer.domElement);
+      controls.enableDamping = true;
+      controls.target.set(0, 2, 0);
+      controls.minDistance = 7;
+      controls.maxDistance = 28;
+
+      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
+      const dir = new THREE.DirectionalLight(0xffffff, 0.65);
+      dir.position.set(8, 14, 10);
+      scene.add(dir);
+
+      const geo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+      const materials = new Map();
+      const meshes = blocks.map(b => {
+        if (!materials.has(b.color)) {
+          materials.set(b.color, new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.85 }));
+        }
+        const mesh = new THREE.Mesh(geo, materials.get(b.color));
+        mesh.position.set(b.x, b.y, b.z);
+        mesh.userData.layer = b.y + 1;
+        scene.add(mesh);
+        return mesh;
+      });
+
+      function resizeRenderer() {
+        const width = Math.max(container.clientWidth, 1);
+        const height = Math.max(container.clientHeight, 1);
+        camera.aspect = width / height;
+        camera.updateProjectionMatrix();
+        renderer.setSize(width, height, false);
+      }
+      resizeRenderer();
+      window.addEventListener("resize", resizeRenderer);
+
+      function updateLayers() {
+        const maxLayer = Number(slider.value);
+        layerLabel.textContent = `${maxLayer} / 6`;
+        meshes.forEach(mesh => { mesh.visible = mesh.userData.layer <= maxLayer; });
+      }
+      slider.addEventListener("input", updateLayers);
+      updateLayers();
+
+      let animationId;
+      function animate() {
+        animationId = requestAnimationFrame(animate);
+        controls.update();
+        renderer.render(scene, camera);
+      }
+      animate();
+      document.addEventListener("visibilitychange", () => {
+        if (document.hidden) {
+          cancelAnimationFrame(animationId);
+        } else {
+          animate();
+        }
+      });
+
+      const resources = [
+        { id: "stone", name: "Булыжник (фундамент)", qty: "49 шт." },
+        { id: "oak_log", name: "Дубовое бревно (углы)", qty: "12 шт." },
+        { id: "oak_planks", name: "Дубовые доски (стены)", qty: "47 шт." },
+        { id: "spruce", name: "Еловые ступеньки/доски (крыша)", qty: "74 шт." },
+        { id: "glass", name: "Стеклянные панели", qty: "3 шт." },
+        { id: "interior", name: "Кровать, сундук, верстак, печь", qty: "по 1 шт." }
+      ];
+
+      let saved = {};
+      try {
+        saved = JSON.parse(localStorage.getItem("mc_res_demo") || "{}") || {};
+      } catch (error) {
+        saved = {};
+      }
+
+      function renderResources() {
+        listEl.replaceChildren();
+        let done = 0;
+        resources.forEach(resource => {
+          const checked = Boolean(saved[resource.id]);
+          if (checked) done++;
+          const row = document.createElement("label");
+          row.className = "res-item";
+          const left = document.createElement("span");
+          left.className = "res-left";
+          const checkbox = document.createElement("input");
+          checkbox.type = "checkbox";
+          checkbox.checked = checked;
+          const name = document.createElement("span");
+          name.textContent = resource.name;
+          if (checked) name.className = "res-done";
+          const qty = document.createElement("span");
+          qty.className = "res-count";
+          qty.textContent = resource.qty;
+          checkbox.addEventListener("change", () => {
+            saved[resource.id] = checkbox.checked;
+            try {
+              localStorage.setItem("mc_res_demo", JSON.stringify(saved));
+            } catch (error) {
+              // The checklist remains usable for the current session.
+            }
+            renderResources();
+          });
+          left.append(checkbox, name);
+          row.append(left, qty);
+          listEl.appendChild(row);
+        });
+        progressEl.textContent = `${done} / ${resources.length}`;
+      }
+      renderResources();
+    })();
+  </script>
 </body>
 </html>
