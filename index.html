@@ -196,13 +196,103 @@
       const controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
 
-      const geo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
-      const materials = new Map();
-      const meshes = blocks.map(b => {
-        if (!materials.has(b.color)) {
-          materials.set(b.color, new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.85 }));
+      // Procedural 16x16 pixel-art textures: no external image assets or CORS requests.
+      const textureCache = new Map();
+      function pixelTexture(kind, face = "side") {
+        const key = kind + ":" + face;
+        if (textureCache.has(key)) return textureCache.get(key);
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 16;
+        const ctx = canvas.getContext("2d");
+        const pixel = (x, y, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); };
+        const palettes = {
+          cobblestone: ["#62666a", "#777b7e", "#51565a", "#898b8c"],
+          oak_log: ["#75451f", "#8b5528", "#5d351b", "#a66a32"],
+          oak_planks: ["#a8753e", "#bd8a4e", "#8f5e32", "#d09a58"],
+          spruce_planks: ["#54351f", "#68452a", "#402819", "#795333"],
+          glass: ["#9bd9e8", "#c7f1f5", "#5b9eae", "#e3fbff"],
+          bed: ["#b91c1c", "#dc2626", "#f5f5f4", "#7f1d1d"],
+          chest: ["#9a5b25", "#b97835", "#613b20", "#e3ad58"],
+          workbench: ["#87552d", "#b27b43", "#5c3924", "#d0a36a"],
+          furnace: ["#62666a", "#777b7e", "#42474b", "#252a2e"]
+        };
+        const p = palettes[kind] || palettes.oak_planks;
+        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+          let color = p[((x * 7 + y * 11 + (x * y) % 5) % 4)];
+          if (kind === "cobblestone") {
+            const seam = (y % 5 === 0) || ((x + (Math.floor(y / 5) % 2) * 3) % 7 === 0);
+            if (seam) color = "#3f4448";
+            else if ((x * 3 + y * 5) % 11 === 0) color = "#a0a2a2";
+          } else if (kind === "oak_log") {
+            if (face === "end") {
+              const dx=x-7.5, dy=y-7.5, d=Math.sqrt(dx*dx+dy*dy);
+              color = Math.abs(d-2.5)<0.8 || Math.abs(d-5.5)<0.8 ? "#5a351d" : (d<2 ? "#d3a16a" : "#a96f3c");
+            } else {
+              color = (x % 4 === 0) ? "#4e2d18" : (x % 4 === 1 ? "#a36b38" : "#805027");
+              if ((x+y*3)%17===0) color="#c08a4e";
+            }
+          } else if (kind === "oak_planks" || kind === "spruce_planks") {
+            if (y % 4 === 0) color = "#392619";
+            else if ((x+y*2)%13===0) color = p[3];
+          } else if (kind === "glass") {
+            color = (x===0 || x===15 || y===0 || y===15) ? "#e4fbff" : ((x+y)%7===0 ? "#d8f7fa" : "#78b8c7");
+          } else if (kind === "bed") {
+            color = (face==="top" && y<5) ? "#f8fafc" : (face==="top" ? "#dc2626" : "#b91c1c");
+          } else if (kind === "chest") {
+            if (y===0 || y===15 || x===0 || x===15) color="#4b2b18";
+            if (x===7 || x===8) color="#e0aa55";
+            if (x>=7 && x<=8 && y>=6 && y<=9) color="#f5d27a";
+          } else if (kind === "workbench") {
+            if (face==="top") color = (x%5===0 || y%5===0) ? "#4a2c1b" : "#d2a36b";
+            else if (y===3 || y===8 || y===12) color="#4b2e1d";
+          } else if (kind === "furnace") {
+            if (face==="front" && x>=4 && x<=11 && y>=6 && y<=13) color="#17191b";
+            if (face==="front" && x>=6 && x<=9 && y>=10 && y<=12) color="#d97706";
+          }
+          pixel(x,y,color);
         }
-        const mesh = new THREE.Mesh(geo, materials.get(b.color));
+        const texture = new THREE.CanvasTexture(canvas);
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
+        texture.needsUpdate = true;
+        textureCache.set(key, texture);
+        return texture;
+      }
+      function blockMaterial(kind, face = "side") {
+        const glass = kind === "glass";
+        return new THREE.MeshStandardMaterial({
+          map: pixelTexture(kind, face), roughness: glass ? 0.25 : 0.88,
+          transparent: glass, opacity: glass ? 0.45 : 1, depthWrite: !glass
+        });
+      }
+      const geo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
+      const materialCache = new Map();
+      function materialsForBlock(color) {
+        const kind = color === 0x6b7280 || color === 0x4b5563 ? "cobblestone"
+          : color === 0x5c3a21 ? "oak_log"
+          : color === 0x93c5fd ? "glass"
+          : color === 0xb47b44 ? "oak_planks"
+          : color === 0x7c2d12 || color === 0x9a3412 ? "spruce_planks"
+          : color === 0xef4444 ? "bed"
+          : color === 0xd97706 ? "chest"
+          : color === 0x92400e ? "workbench" : "furnace";
+        if (materialCache.has(kind)) return materialCache.get(kind);
+        let result;
+        if (kind === "oak_log") {
+          const bark = blockMaterial(kind, "side");
+          const end = blockMaterial(kind, "end");
+          result = [bark,bark,end,end,bark,bark];
+        } else {
+          const face = kind === "bed" || kind === "workbench" ? "top" : (kind === "furnace" ? "front" : "side");
+          const mat = blockMaterial(kind, face);
+          result = mat;
+        }
+        materialCache.set(kind, result);
+        return result;
+      }
+      const meshes = blocks.map(b => {
+        const mesh = new THREE.Mesh(geo, materialsForBlock(b.color));
         mesh.position.set(b.x, b.y, b.z);
         mesh.userData.layer = b.y + 1;
         scene.add(mesh);
@@ -219,9 +309,8 @@
         const limitingFov = Math.max(Math.min(verticalFov, horizontalFov), 0.01);
         const distance = (sphere.radius / Math.sin(limitingFov)) * offset;
 
-        const direction = camera.position.clone().sub(controls.target);
-        if (direction.lengthSq() < 0.0001) direction.set(1, 0.8, 1);
-        direction.normalize();
+        // The entrance facade is on z = +3: start facing it directly.
+        const direction = new THREE.Vector3(0.0, 0.42, 1.0).normalize();
 
         controls.target.copy(center);
         camera.position.copy(center).add(direction.multiplyScalar(distance));
