@@ -128,7 +128,13 @@ jobs:
                 }
               },
               "tools": {
-                "core": []
+                "core": [
+                  "read_file",
+                  "glob",
+                  "grep_search",
+                  "list_directory",
+                  "run_shell_command(echo)"
+                ]
               }
             }
           prompt: '/gemini-invoke'
