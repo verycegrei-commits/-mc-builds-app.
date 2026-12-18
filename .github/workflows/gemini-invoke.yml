@@ -1,0 +1,44 @@
+name: Gemini Invoke
+
+on:
+  workflow_call:
+    inputs:
+      additional_context:
+        type: string
+        required: false
+
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+
+jobs:
+  invoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare context
+        env:
+          TITLE: ${{ github.event.issue.title }}
+          DESCRIPTION: ${{ github.event.issue.body }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          REPOSITORY: ${{ github.repository }}
+          ADDITIONAL_CONTEXT: ${{ inputs.additional_context }}
+        run: |
+          mkdir -p .gemini
+          jq -n --arg title "$TITLE" --arg description "$DESCRIPTION" --arg number "$ISSUE_NUMBER" --arg repository "$REPOSITORY" --arg additional "$ADDITIONAL_CONTEXT" '{title:$title,description:$description,issue_number:$number,repository:$repository,additional_context:$additional}' > .gemini/context.json
+      - name: Run Gemini in planning mode
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: 'true'
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          workflow_name: gemini-invoke
+          prompt: '/gemini-invoke'
+          settings: |
+            {
+              "model": {"maxSessionTurns": 20},
+              "tools": {"core": []}
+            }
