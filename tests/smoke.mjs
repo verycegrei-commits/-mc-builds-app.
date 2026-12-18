@@ -16,7 +16,7 @@ assert.ok(html.includes("three.min.js"), "Three.js is loaded");
 assert.ok(html.includes("OrbitControls.js"), "OrbitControls is loaded");
 assert.ok(html.includes('localStorage.setItem("mc_res_demo"'), "resource checklist persists locally");
 
-const scripts = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
   .map((match) => match[1].trim())
   .filter(Boolean);
 assert.ok(scripts.length >= 1, "inline application script exists");
