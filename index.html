@@ -50,8 +50,11 @@
       border: 1px solid rgba(255,255,255,0.08);
       position: relative;
       touch-action: none;
+      user-select: none;
+      -webkit-user-select: none;
     }
-    #viewer canvas { display: block; }
+    #viewer canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+    #resetView { position:absolute; z-index:2; top:10px; right:10px; border:1px solid rgba(255,255,255,.2); border-radius:9px; padding:7px 10px; background:rgba(25,29,35,.88); color:#fff; font-size:12px; }
     .panel {
       margin: 12px;
       padding: 14px;
@@ -94,7 +97,7 @@
     <span class="badge">3D Разбор</span>
   </header>
 
-  <div id="viewer" aria-label="Интерактивная 3D-модель дома"></div>
+  <div id="viewer" aria-label="Интерактивная 3D-модель дома"><button id="resetView" type="button">Сбросить вид</button></div>
 
   <div class="panel">
     <div class="panel-title">
@@ -163,13 +166,6 @@
         }
       }
 
-      // Упрощённые предметы интерьера
-      addBlock(-2, 1, -2, 0xef4444);
-      addBlock(-1, 1, -2, 0xef4444);
-      addBlock(2, 1, -2, 0xd97706);
-      addBlock(1, 1, -2, 0x92400e);
-      addBlock(2, 1, -1, 0x4b5563);
-
       // Упрощённая плоская крыша (y = 4..5)
       for (let x = -3; x <= 3; x++) {
         for (let z = -3; z <= 3; z++) addBlock(x, 4, z, 0x7c2d12);
@@ -195,8 +191,11 @@
 
       const controls = new THREE.OrbitControls(camera, renderer.domElement);
       controls.enableDamping = true;
+      controls.enablePan = false;
+      controls.target.set(0, 0, 0);
+      controls.maxPolarAngle = Math.PI * 0.48;
 
-      // Procedural 16x16 pixel-art textures: no external image assets or CORS requests.
+      // Local resource-pack textures with procedural fallback when an asset is absent.
       const textureCache = new Map();
       function pixelTexture(kind, face = "side") {
         const key = kind + ":" + face;
@@ -204,104 +203,104 @@
         const canvas = document.createElement("canvas");
         canvas.width = canvas.height = 16;
         const ctx = canvas.getContext("2d");
-        const pixel = (x, y, color) => { ctx.fillStyle = color; ctx.fillRect(x, y, 1, 1); };
+        const pixel = (x,y,c) => { ctx.fillStyle=c; ctx.fillRect(x,y,1,1); };
         const palettes = {
-          cobblestone: ["#62666a", "#777b7e", "#51565a", "#898b8c"],
-          oak_log: ["#75451f", "#8b5528", "#5d351b", "#a66a32"],
-          oak_planks: ["#a8753e", "#bd8a4e", "#8f5e32", "#d09a58"],
-          spruce_planks: ["#54351f", "#68452a", "#402819", "#795333"],
-          glass: ["#9bd9e8", "#c7f1f5", "#5b9eae", "#e3fbff"],
-          bed: ["#b91c1c", "#dc2626", "#f5f5f4", "#7f1d1d"],
-          chest: ["#9a5b25", "#b97835", "#613b20", "#e3ad58"],
-          workbench: ["#87552d", "#b27b43", "#5c3924", "#d0a36a"],
-          furnace: ["#62666a", "#777b7e", "#42474b", "#252a2e"]
+          cobblestone:["#666a6d","#85898b","#55595c","#777c7e"],
+          oak_log:["#75451f","#9a6333","#5d351b","#b27a43"],
+          oak_planks:["#a8753e","#bd8a4e","#8f5e32","#d09a58"],
+          spruce_planks:["#54351f","#68452a","#402819","#795333"],
+          glass:["#9bd9e8","#c7f1f5","#5b9eae","#e3fbff"],
+          bed:["#b91c1c","#dc2626","#f5f5f4","#7f1d1d"],
+          chest:["#9a5b25","#b97835","#613b20","#e3ad58"],
+          workbench:["#87552d","#b27b43","#5c3924","#d0a36a"],
+          furnace:["#62666a","#777b7e","#42474b","#252a2e"]
         };
-        const p = palettes[kind] || palettes.oak_planks;
-        for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-          let color = p[((x * 7 + y * 11 + (x * y) % 5) % 4)];
-          if (kind === "cobblestone") {
-            const seam = (y % 5 === 0) || ((x + (Math.floor(y / 5) % 2) * 3) % 7 === 0);
-            if (seam) color = "#3f4448";
-            else if ((x * 3 + y * 5) % 11 === 0) color = "#a0a2a2";
-          } else if (kind === "oak_log") {
-            if (face === "end") {
-              const dx=x-7.5, dy=y-7.5, d=Math.sqrt(dx*dx+dy*dy);
-              color = Math.abs(d-2.5)<0.8 || Math.abs(d-5.5)<0.8 ? "#5a351d" : (d<2 ? "#d3a16a" : "#a96f3c");
-            } else {
-              color = (x % 4 === 0) ? "#4e2d18" : (x % 4 === 1 ? "#a36b38" : "#805027");
-              if ((x+y*3)%17===0) color="#c08a4e";
-            }
-          } else if (kind === "oak_planks" || kind === "spruce_planks") {
-            if (y % 4 === 0) color = "#392619";
-            else if ((x+y*2)%13===0) color = p[3];
-          } else if (kind === "glass") {
-            color = (x===0 || x===15 || y===0 || y===15) ? "#e4fbff" : ((x+y)%7===0 ? "#d8f7fa" : "#78b8c7");
-          } else if (kind === "bed") {
-            color = (face==="top" && y<5) ? "#f8fafc" : (face==="top" ? "#dc2626" : "#b91c1c");
-          } else if (kind === "chest") {
-            if (y===0 || y===15 || x===0 || x===15) color="#4b2b18";
-            if (x===7 || x===8) color="#e0aa55";
-            if (x>=7 && x<=8 && y>=6 && y<=9) color="#f5d27a";
-          } else if (kind === "workbench") {
-            if (face==="top") color = (x%5===0 || y%5===0) ? "#4a2c1b" : "#d2a36b";
-            else if (y===3 || y===8 || y===12) color="#4b2e1d";
-          } else if (kind === "furnace") {
-            if (face==="front" && x>=4 && x<=11 && y>=6 && y<=13) color="#17191b";
-            if (face==="front" && x>=6 && x<=9 && y>=10 && y<=12) color="#d97706";
-          }
-          pixel(x,y,color);
+        const p=palettes[kind]||palettes.oak_planks;
+        ctx.fillStyle=p[0]; ctx.fillRect(0,0,16,16);
+        for(let y=0;y<16;y++) for(let x=0;x<16;x++) {
+          let c=p[(x*7+y*11+(x*y)%5)%4];
+          if(kind==="cobblestone") {
+            // Irregular stone clusters, deliberately avoiding a square tile grid.
+            const stones=[ [3,3,3,2],[10,2,4,3],[5,9,4,3],[12,11,3,3],[1,13,2,2] ];
+            c="#45494c";
+            for(const [sx,sy,rx,ry] of stones) if(((x-sx)/rx)**2+((y-sy)/ry)**2<1) c=p[(sx+sy)%3];
+            if((x*13+y*7)%29===0)c="#a0a2a2";
+          } else if(kind==="oak_log") {
+            if(face==="end"){const d=Math.hypot(x-7.5,y-7.5);c=Math.abs(d-2.5)<1||Math.abs(d-5.5)<1?"#60391f":d<2?"#d3a16a":"#a96f3c";}
+            else c=x%4===0?"#4e2d18":x%4===1?"#a36b38":"#805027";
+          } else if(kind==="oak_planks"||kind==="spruce_planks") { if(y%4===0)c="#392619"; }
+          else if(kind==="glass") c=(x===0||x===15||y===0||y===15)?"#e4fbff":((x+y)%7===0?"#d8f7fa":"#78b8c7");
+          else if(kind==="workbench"&&face==="top") c=(x%5===0||y%5===0)?"#4a2c1b":"#d2a36b";
+          else if(kind==="furnace"&&face==="front"&&x>=4&&x<=11&&y>=6&&y<=13)c="#17191b";
+          pixel(x,y,c);
         }
-        const texture = new THREE.CanvasTexture(canvas);
-        texture.magFilter = THREE.NearestFilter;
-        texture.minFilter = THREE.NearestFilter;
-        texture.generateMipmaps = false;
-        texture.needsUpdate = true;
-        textureCache.set(key, texture);
-        return texture;
+        const tex=new THREE.CanvasTexture(canvas); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
+        textureCache.set(key,tex); return tex;
       }
-      function blockMaterial(kind, face = "side") {
-        const glass = kind === "glass";
-        return new THREE.MeshStandardMaterial({
-          map: pixelTexture(kind, face), roughness: glass ? 0.25 : 0.88,
-          transparent: glass, opacity: glass ? 0.45 : 1, depthWrite: !glass
-        });
+      const textureLoader = new THREE.TextureLoader();
+      function makeMaterial(kind, face="side", options={}) {
+        const glass=kind==="glass";
+        const mat=new THREE.MeshStandardMaterial({map:pixelTexture(kind,face),roughness:glass?0.25:0.88,transparent:glass,opacity:glass?0.45:1,depthWrite:!glass,...options});
+        const files = {
+          cobblestone:"cobblestone.png", oak_planks:"oak_planks.png", spruce_planks:"spruce_planks.png",
+          oak_log:face==="end"?"oak_log_top.png":"oak_log.png", glass:"glass.png",
+          workbench:face==="top"?"crafting_table_top.png":face==="front"?"crafting_table_front.png":"crafting_table_side.png",
+          furnace:face==="top"?"furnace_top.png":face==="front"?"furnace_front.png":"furnace_side.png"
+        };
+        const file=files[kind];
+        if(file) textureLoader.load("./textures/"+file, tex=>{
+          tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true; mat.map=tex; mat.needsUpdate=true;
+        },undefined,()=>{ /* Keep the self-contained pixel-art fallback. */ });
+        return mat;
       }
-      const geo = new THREE.BoxGeometry(0.96, 0.96, 0.96);
-      const materialCache = new Map();
-      function materialsForBlock(color) {
-        const kind = color === 0x6b7280 || color === 0x4b5563 ? "cobblestone"
-          : color === 0x5c3a21 ? "oak_log"
-          : color === 0x93c5fd ? "glass"
-          : color === 0xb47b44 ? "oak_planks"
-          : color === 0x7c2d12 || color === 0x9a3412 ? "spruce_planks"
-          : color === 0xef4444 ? "bed"
-          : color === 0xd97706 ? "chest"
-          : color === 0x92400e ? "workbench" : "furnace";
-        if (materialCache.has(kind)) return materialCache.get(kind);
-        let result;
-        if (kind === "oak_log") {
-          const bark = blockMaterial(kind, "side");
-          const end = blockMaterial(kind, "end");
-          result = [bark,bark,end,end,bark,bark];
-        } else {
-          const face = kind === "bed" || kind === "workbench" ? "top" : (kind === "furnace" ? "front" : "side");
-          const mat = blockMaterial(kind, face);
-          result = mat;
-        }
-        materialCache.set(kind, result);
-        return result;
+      const materials = {
+        cobblestone:makeMaterial("cobblestone"),
+        oakPlanks:makeMaterial("oak_planks"),
+        spruce:makeMaterial("spruce_planks"),
+        glass:makeMaterial("glass"),
+        bark:makeMaterial("oak_log","side"),
+        logEnd:makeMaterial("oak_log","end"),
+        bed:makeMaterial("bed","side"),
+        bedTop:makeMaterial("bed","top"),
+        chest:makeMaterial("chest"),
+        workbench:[makeMaterial("workbench","side"),makeMaterial("workbench","side"),makeMaterial("workbench","top"),makeMaterial("workbench","top"),makeMaterial("workbench","front"),makeMaterial("workbench","side")],
+        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","top"),makeMaterial("furnace","top"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
+      };
+      const geo = new THREE.BoxGeometry(0.96,0.96,0.96);
+      const house = new THREE.Group();
+      const meshes=[];
+      function materialFor(color) {
+        if(color===0x6b7280)return materials.cobblestone;
+        if(color===0x5c3a21)return [materials.bark,materials.bark,materials.logEnd,materials.logEnd,materials.bark,materials.bark];
+        if(color===0x93c5fd)return materials.glass;
+        if(color===0xb47b44)return materials.oakPlanks;
+        return materials.spruce;
       }
-      const meshes = blocks.map(b => {
-        const mesh = new THREE.Mesh(geo, materialsForBlock(b.color));
-        mesh.position.set(b.x, b.y, b.z);
-        mesh.userData.layer = b.y + 1;
-        scene.add(mesh);
-        return mesh;
+      blocks.forEach(b=>{
+        const mesh=new THREE.Mesh(geo,materialFor(b.color)); mesh.position.set(b.x,b.y,b.z); mesh.userData.layer=b.y+1; house.add(mesh); meshes.push(mesh);
       });
+      function addFurniture(geometry, material, position, layer=2) {
+        const mesh=new THREE.Mesh(geometry,material); mesh.position.set(...position); mesh.userData.layer=layer; house.add(mesh); meshes.push(mesh); return mesh;
+      }
+      // Bed: low mattress, white pillow and four short legs.
+      const bedBase=new THREE.MeshStandardMaterial({color:0x7a3f24,roughness:0.9});
+      addFurniture(new THREE.BoxGeometry(1.82,0.56,0.88),[materials.bed,materials.bed,materials.bedTop,materials.bed,materials.bed,materials.bed],[ -1.5,1.28,-2 ]);
+      addFurniture(new THREE.BoxGeometry(0.55,0.16,0.82),new THREE.MeshStandardMaterial({color:0xf5f5f4}),[-2.08,1.62,-2]);
+      for(const x of [-2.25,-0.75]) for(const z of [-2.32,-1.68]) addFurniture(new THREE.MeshStandardMaterial({color:0x68452a}) && new THREE.BoxGeometry(0.14,0.28,0.14),bedBase,[x,1.1,z]);
+      // Chest body with lid and a small front latch facing +Z.
+      addFurniture(new THREE.BoxGeometry(.875,.875,.875),materials.chest,[2,1.4375,-2]);
+      addFurniture(new THREE.BoxGeometry(.18,.2,.07),new THREE.MeshStandardMaterial({color:0xd1d5db,metalness:.35,roughness:.45}),[2,1.42,-1.53]);
+      // Crafting table and furnace use distinct top/side/front face materials.
+      addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.workbench,[1,1.48,-2]);
+      addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.furnace,[2,1.48,-1]);
+      const houseBounds=new THREE.Box3().setFromObject(house);
+      const houseCenter=houseBounds.getCenter(new THREE.Vector3());
+      house.position.sub(houseCenter);
+      scene.add(house);
 
       // Fit the complete build into the available viewport, including on narrow phones.
       function fitCameraToObject(object, offset = 1.3) {
-        const bounds = new THREE.Box3().setFromObject(object);
+        const bounds = new THREE.Box3().setFromObject(house);
         const sphere = bounds.getBoundingSphere(new THREE.Sphere());
         const center = sphere.center;
         const verticalFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
@@ -312,10 +311,10 @@
         // The entrance facade is on z = +3: start facing it directly.
         const direction = new THREE.Vector3(0.0, 0.42, 1.0).normalize();
 
-        controls.target.copy(center);
+        controls.target.set(0, 0, 0);
         camera.position.copy(center).add(direction.multiplyScalar(distance));
-        controls.minDistance = Math.max(sphere.radius * 0.35, 0.5);
-        controls.maxDistance = Math.max(sphere.radius * 8, distance * 3);
+        controls.minDistance = Math.max(sphere.radius * 0.8, 1.5);
+        controls.maxDistance = Math.max(sphere.radius * 4.5, distance * 2);
         camera.near = Math.max(sphere.radius / 100, 0.01);
         camera.far = Math.max(distance + sphere.radius * 20, 100);
         camera.updateProjectionMatrix();
@@ -333,8 +332,10 @@
         camera.aspect = width / height;
         camera.updateProjectionMatrix();
         renderer.setSize(width, height, false);
-        fitCameraToObject(scene);
+        fitCameraToObject(house);
       }
+      function resetView() { fitCameraToObject(house); }
+      document.getElementById("resetView").addEventListener("click", resetView);
       resizeRenderer();
       window.addEventListener("resize", resizeRenderer);
 
