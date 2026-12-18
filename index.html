@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101710">
+  <meta name="description" content="Каталог построек Minecraft с 3D-просмотром и подсчётом ресурсов.">
+  <title>BlockBuilds — постройки Minecraft</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="./" aria-label="BlockBuilds">
+        <span class="brand-mark">▦</span>
+        <span>Block<span class="brand-accent">Builds</span></span>
+      </a>
+      <span class="telegram-pill" id="connection-status">WEB DEMO</span>
+    </header>
+
+    <main>
+      <section class="hero">
+        <p class="eyebrow">ТВОЙ МИР · ТВОИ ПРАВИЛА</p>
+        <h1>Строй <span>масштабнее.</span></h1>
+        <p class="hero-copy">Находи идеи, изучай постройки в 3D и собирай свой список ресурсов.</p>
+        <label class="search-wrap">
+          <span aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="Найти постройку..." autocomplete="off">
+        </label>
+      </section>
+
+      <section class="catalog-section">
+        <div class="section-heading">
+          <div><p class="eyebrow">КОЛЛЕКЦИЯ</p><h2>Популярные постройки</h2></div>
+          <span class="count-label" id="build-count">0 построек</span>
+        </div>
+        <div class="category-row" id="category-row" aria-label="Категории">
+          <button class="chip active" data-category="all">Все</button>
+          <button class="chip" data-category="house">Дома</button>
+          <button class="chip" data-category="medieval">Средневековье</button>
+          <button class="chip" data-category="modern">Современные</button>
+        </div>
+        <div class="build-grid" id="build-grid" aria-live="polite">
+          <p class="muted">Загружаем каталог…</p>
+        </div>
+      </section>
+    </main>
+
+    <nav class="bottom-nav" aria-label="Основная навигация">
+      <a class="nav-item selected" href="#catalog"><span>▦</span>Каталог</a>
+      <a class="nav-item" href="#saved" id="saved-nav"><span>♡</span>Избранное</a>
+      <a class="nav-item" href="#profile"><span>◉</span>Профиль</a>
+    </nav>
+  </div>
+
+  <dialog id="build-dialog" class="build-dialog">
+    <div class="dialog-head">
+      <button class="icon-button" id="close-dialog" aria-label="Закрыть">✕</button>
+      <span class="eyebrow">ПРОСМОТР ПОСТРОЙКИ</span>
+      <button class="icon-button" id="save-build" aria-label="Добавить в избранное">♡</button>
+    </div>
+    <div class="dialog-content">
+      <h2 id="detail-title">Постройка</h2>
+      <p id="detail-description" class="muted"></p>
+      <div class="viewer-frame">
+        <div id="viewer" aria-label="Интерактивная 3D-модель постройки"></div>
+        <div class="viewer-hint">Перетаскивай для вращения · Свайп для обзора</div>
+      </div>
+      <div class="layer-control">
+        <div class="layer-label"><span>Слои постройки</span><strong id="layer-value">Все слои</strong></div>
+        <input id="layer-slider" type="range" min="1" max="5" value="5">
+      </div>
+      <div class="resource-head"><h3>Материалы</h3><span class="estimate-tag">ОЦЕНКА</span></div>
+      <div id="resource-list" class="resource-list"></div>
+      <p class="fine-print">Количество блоков ориентировочное. Точный расчёт появится после импорта схемы Minecraft.</p>
+    </div>
+  </dialog>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
