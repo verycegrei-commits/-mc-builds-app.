@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.DS_Store
+dist/
+coverage/
+
+# Gemini CLI local state
+.gemini/
+# GitHub App credentials
+gha-creds-*.json
