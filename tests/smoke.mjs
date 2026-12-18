@@ -42,7 +42,7 @@ assert.ok(html.includes("opacity: glass ? 0.45 : 1"), "glass uses translucent ma
 assert.ok(html.includes("new THREE.Box3().setFromObject(object)"), "camera fitting uses Three.js bounding box");
 assert.ok(html.includes("controls.minDistance = Math.max(sphere.radius"), "OrbitControls minimum distance scales with model size");
 assert.ok(html.includes("controls.maxDistance = Math.max(sphere.radius"), "OrbitControls maximum distance scales with model size");
-assert.ok(html.includes("fitCameraToObject(scene)"), "camera is refitted after viewport resize");
+assert.ok(html.includes("fitCameraToObject(house)"), "camera is fitted to the centered build on startup and resize");
 assert.ok(html.includes('localStorage.setItem("mc_res_demo"'), "resource checklist persists locally");
 
 const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
