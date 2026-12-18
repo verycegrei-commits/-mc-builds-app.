@@ -1,21 +1,27 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import vm from "node:vm";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
-const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
-const catalog = JSON.parse(await readFile(new URL("../data/builds.json", import.meta.url), "utf8"));
 
-assert.ok(html.includes('id="build-grid"'), "catalog grid mount exists");
-assert.ok(html.includes('id="build-dialog"'), "build details dialog exists");
 assert.ok(html.includes('id="viewer"'), "3D viewer mount exists");
-assert.ok(app.includes('fetch("./data/builds.json")'), "app loads catalog JSON");
-assert.ok(app.includes("createViewer"), "app contains 3D viewer setup");
-assert.ok(Array.isArray(catalog) && catalog.length >= 1, "catalog has at least one build");
+assert.ok(html.includes('id="layerSlider"'), "layer slider exists");
+assert.ok(html.includes('id="layerLabel"'), "layer label exists");
+assert.ok(html.includes('id="resourceList"'), "resource checklist mount exists");
+assert.ok(html.includes('id="progressLabel"'), "resource progress label exists");
+assert.ok(html.includes("telegram-web-app.js"), "Telegram WebApp SDK is loaded");
+assert.ok(html.includes("tg.ready()"), "Telegram WebApp ready() is called");
+assert.ok(html.includes("tg.expand()"), "Telegram WebApp expand() is called");
+assert.ok(html.includes("three.min.js"), "Three.js is loaded");
+assert.ok(html.includes("OrbitControls.js"), "OrbitControls is loaded");
+assert.ok(html.includes('localStorage.setItem("mc_res_demo"'), "resource checklist persists locally");
 
-for (const build of catalog) {
-  assert.ok(build.id && build.title, "each build has an id and title");
-  assert.ok(Array.isArray(build.resources), `${build.id}: resources array exists`);
-  assert.ok(Number.isInteger(build.levels) && build.levels > 0, `${build.id}: positive layer count`);
+const scripts = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
+  .map((match) => match[1].trim())
+  .filter(Boolean);
+assert.ok(scripts.length >= 1, "inline application script exists");
+for (const [index, source] of scripts.entries()) {
+  new vm.Script(source, { filename: `index-inline-${index}.js` });
 }
 
-console.log(`Smoke checks passed: ${catalog.length} catalog entries.`);
+console.log("Smoke checks passed: Telegram integration, 3D viewer, layer slider, checklist, persistence, and inline JavaScript syntax.");
