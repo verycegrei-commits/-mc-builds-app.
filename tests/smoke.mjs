@@ -32,9 +32,9 @@ assert.ok(html.includes("function resetView()"), "camera reset action is impleme
 
 assert.ok(html.includes("new THREE.CanvasTexture(canvas)"), "pixel textures are generated locally with CanvasTexture");
 assert.ok(html.includes("canvas.width = canvas.height = 16"), "procedural textures use a 16x16 pixel grid");
-assert.ok(html.includes("texture.magFilter = THREE.NearestFilter"), "pixel art uses nearest-neighbor magnification");
-assert.ok(html.includes("texture.minFilter = THREE.NearestFilter"), "pixel art uses nearest-neighbor minification");
-assert.ok(html.includes("texture.generateMipmaps = false"), "pixel textures disable mipmaps");
+assert.ok(html.includes("tex.magFilter=THREE.NearestFilter"), "pixel art uses nearest-neighbor magnification");
+assert.ok(html.includes("tex.minFilter=THREE.NearestFilter"), "pixel art uses nearest-neighbor minification");
+assert.ok(html.includes("tex.generateMipmaps=false"), "pixel textures disable mipmaps");
 assert.ok(html.includes("new THREE.Vector3(0.0, 0.42, 1.0).normalize()"), "initial camera faces the entrance facade on +Z");
 assert.ok(html.includes('kind === "oak_log"'), "oak logs use separate bark and end-grain face materials");
 assert.ok(html.includes("opacity: glass ? 0.45 : 1"), "glass uses translucent material");
