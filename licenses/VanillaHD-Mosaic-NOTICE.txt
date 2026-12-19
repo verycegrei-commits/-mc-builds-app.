@@ -1,0 +1,14 @@
+VanillaHD Mosaic
+Copyright 2026 arogorn993-hue
+
+This is an unofficial Minecraft fan project. It is not affiliated with,
+endorsed by, or associated with Mojang Studios or Microsoft.
+
+Some albedo textures were generated with FLUX.2 Klein 4B, licensed under
+Apache License 2.0. LabPBR 1.3 normal and specular maps (_n / _s) are
+derived deterministically from those albedos.
+
+Minecraft is a trademark of Mojang Synergies AB.
+
+If this pack is useful to you, buy me a coffee (optional):
+https://buymeacoffee.com/arogorn993hue
