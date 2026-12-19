@@ -24,7 +24,7 @@ assert.match(html, /#viewer\s+canvas\s*\{[^}]*touch-action\s*:\s*none\s*;[^}]*us
 assert.match(html, /#viewer\s+canvas\s*\{[^}]*width\s*:\s*100%\s*;[^}]*height\s*:\s*100%\s*;/s, "WebGL canvas fills the viewer container");
 assert.ok(html.includes('id="resetView"'), "reset-view button exists");
 assert.match(html, /new\s+THREE\s*\.\s*BoxGeometry\s*\(\s*1\.82\s*,\s*0\.56\s*,\s*0\.88\s*\)/, "bed uses a low mattress geometry");
-assert.match(html, /new\s+THREE\s*\.\s*BoxGeometry\s*\(\s*\.?875\s*,\s*\.?875\s*,\s*\.?875\s*\)/, "chest uses a reduced block geometry");
+assert.match(html, /new\\s+THREE\\s*\\.\\s*BoxGeometry\\s*\\(\\s*\\.?875\\s*,\\s*\\.?68\\s*,\\s*\\.?875\\s*\\)/, "chest body sits below its separately textured lid");
 assert.ok(html.includes('materials.workbench'), "crafting table uses face-specific materials");
 assert.ok(html.includes('materials.furnace'), "furnace uses face-specific materials");
 assert.match(html, /function\s+resetView\s*\(\s*\)/, "camera reset action is implemented");
@@ -36,7 +36,7 @@ assert.match(html, /\btex\s*\.\s*minFilter\s*=\s*THREE\s*\.\s*NearestFilter/, "p
 assert.match(html, /\btex\s*\.\s*generateMipmaps\s*=\s*false/, "pixel textures disable mipmaps");
 assert.match(html, /new\s+THREE\s*\.\s*Vector3\s*\(\s*0(?:\.0)?\s*,\s*0\.42\s*,\s*1(?:\.0)?\s*\)\s*\.\s*normalize\s*\(\s*\)/, "initial camera faces the entrance facade on +Z");
 assert.match(html, /kind\s*===\s*["']oak_log["']/, "oak logs use separate bark and end-grain face materials");
-assert.match(html, /transparent\s*:\s*glass\s*,\s*opacity\s*:\s*1/, "glass uses the native alpha channel without double-fading");
+assert.match(html, /transparent\\s*:\\s*glass\\s*,\\s*opacity\\s*:\\s*glass\\s*\\?\\s*0\\.58\\s*:\\s*1/, "glass uses a lightly transparent local pixel texture");
 assert.ok(html.includes("THREE.NearestFilter"), "vanilla pixel textures use nearest-neighbor filtering");
 assert.ok(html.includes('textureLoader.load("./textures/texture-atlas.png"'), "original local texture atlas is loaded without CORS");
 assert.ok(html.includes("THREE.NearestFilter"), "local atlas uses nearest-neighbor filtering");
