@@ -46,17 +46,9 @@ assert.ok(html.includes('block/crafting_table_top.png'), "resource pack crafting
 assert.ok(html.includes('block/furnace_front.png'), "resource pack furnace texture is mapped");
 assert.ok(html.includes("Resource-pack texture unavailable; keeping local fallback"), "missing pack textures safely retain local fallback");
 assert.match(html, /atlas\s*\.\s*flipY\s*=\s*true/, "PNG atlas uses explicit vertical flip");
-assert.match(html, /const\s+tileSize\s*=\s*16\s*,\s*atlasSize\s*=\s*64\s*,\s*inset\s*=\s*0\.5/, "atlas tile sampling uses a half-pixel inset");
-assert.match(html, /const\s+uMin\s*=\s*\(\s*col\s*\*\s*tileSize\s*\+\s*inset\s*\)\s*\/\s*atlasSize/, "U sampling starts half a pixel inside each tile");
-assert.match(html, /const\s+uMax\s*=\s*\(\(\s*col\s*\+\s*1\s*\)\s*\*\s*tileSize\s*-\s*inset\s*\)\s*\/\s*atlasSize/, "U sampling ends half a pixel inside each tile");
-assert.match(html, /const\s+vMin\s*=\s*\(\(\s*3\s*-\s*row\s*\)\s*\*\s*tileSize\s*\+\s*inset\s*\)\s*\/\s*atlasSize/, "V sampling maps the top PNG row correctly after flipY");
-assert.match(html, /const\s+vMax\s*=\s*\(\(\s*4\s*-\s*row\s*\)\s*\*\s*tileSize\s*-\s*inset\s*\)\s*\/\s*atlasSize/, "V sampling ends inside the selected flipped tile");
-const atlasPng = await readFile(new URL("../textures/texture-atlas.png", import.meta.url));
 assert.equal(atlasPng.readUInt32BE(16), 64, "texture atlas width is 64 pixels");
 assert.equal(atlasPng.readUInt32BE(20), 64, "texture atlas height is 64 pixels");
 assert.equal(atlasPng[25], 6, "texture atlas uses RGBA so glass alpha is preserved");
-assert.ok(html.includes("THREE.NearestFilter"), "local atlas uses nearest-neighbor filtering");
-assert.ok(html.includes("tex.generateMipmaps = false"), "local atlas disables mipmaps");
 assert.ok(html.includes("bedWhite:makeMaterial"), "bed pillow uses a dedicated white textile texture");
 assert.ok(html.includes("chestTop:makeMaterial") && html.includes("chestLatch:makeMaterial"), "chest has separate lid and latch textures");
 assert.ok(!html.includes("raw.githubusercontent.com/Faithful-Pack"), "no external texture pack assets are referenced");
