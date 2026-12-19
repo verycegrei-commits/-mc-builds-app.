@@ -1,0 +1,30 @@
+name: Resource pack validation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "scripts/prepare-resource-pack.sh"
+      - "licenses/**"
+      - ".github/workflows/resource-pack-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate-pack:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract and verify full resource pack
+        run: bash scripts/prepare-resource-pack.sh
+      - name: Validate extracted content and attribution
+        run: |
+          test -s resource-pack/UPSTREAM-LICENSE.txt
+          test -s resource-pack/UPSTREAM-NOTICE.txt
+          test -d resource-pack/assets/minecraft/textures
+          FILE_COUNT=$(find resource-pack/assets/minecraft/textures -type f | wc -l)
+          echo "Texture files: $FILE_COUNT"
+          test "$FILE_COUNT" -gt 100
+          du -sh resource-pack
