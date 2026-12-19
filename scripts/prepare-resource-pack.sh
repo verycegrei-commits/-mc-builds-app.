@@ -32,9 +32,9 @@ for file in pack.mcmeta pack.png; do
   if [[ -f "$PACK_ROOT/$file" ]]; then cp "$PACK_ROOT/$file" "$DEST/"; fi
 done
 
-# Preserve the upstream license and attribution notices with the distributed assets.
-cp "$GITHUB_WORKSPACE/LICENSE" "$DEST/UPSTREAM-LICENSE.txt"
-cp "$GITHUB_WORKSPACE/NOTICE" "$DEST/UPSTREAM-NOTICE.txt"
+# Keep the exact upstream Apache-2.0 license and NOTICE beside redistributed assets.
+cp "licenses/VanillaHD-Mosaic-LICENSE.txt" "$DEST/UPSTREAM-LICENSE.txt"
+cp "licenses/VanillaHD-Mosaic-NOTICE.txt" "$DEST/UPSTREAM-NOTICE.txt"
 
 test -d "$DEST/assets/minecraft/textures"
 echo "Full resource pack extracted:"
