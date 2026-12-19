@@ -38,7 +38,13 @@ assert.match(html, /new\s+THREE\s*\.\s*Vector3\s*\(\s*0(?:\.0)?\s*,\s*0\.42\s*,\
 assert.match(html, /kind\s*===\s*["']oak_log["']/, "oak logs use separate bark and end-grain face materials");
 assert.match(html, /transparent\s*:\s*glass\s*,\s*opacity\s*:\s*1\s*,\s*alphaTest\s*:\s*glass\s*\?\s*0\.05\s*:\s*0/, "only glass uses texture alpha; opaque glass frame stays visible");
 assert.ok(html.includes("THREE.NearestFilter"), "vanilla pixel textures use nearest-neighbor filtering");
-assert.ok(html.includes('textureLoader.load("./textures/texture-atlas.png"'), "original local texture atlas is loaded without CORS");
+assert.ok(html.includes('"./resource-pack/assets/minecraft/textures/"'), "native textures are loaded from the bundled full resource pack");
+assert.ok(html.includes('block/cobblestone.png'), "resource pack cobblestone texture is mapped");
+assert.ok(html.includes('block/oak_planks.png'), "resource pack oak planks texture is mapped");
+assert.ok(html.includes('block/spruce_planks.png'), "resource pack spruce planks texture is mapped");
+assert.ok(html.includes('block/crafting_table_top.png'), "resource pack crafting table texture is mapped");
+assert.ok(html.includes('block/furnace_front.png'), "resource pack furnace texture is mapped");
+assert.ok(html.includes("Resource-pack texture unavailable; keeping local fallback"), "missing pack textures safely retain local fallback");
 assert.match(html, /atlas\s*\.\s*flipY\s*=\s*true/, "PNG atlas uses explicit vertical flip");
 assert.match(html, /const\s+tileSize\s*=\s*16\s*,\s*atlasSize\s*=\s*64\s*,\s*inset\s*=\s*0\.5/, "atlas tile sampling uses a half-pixel inset");
 assert.match(html, /const\s+uMin\s*=\s*\(\s*col\s*\*\s*tileSize\s*\+\s*inset\s*\)\s*\/\s*atlasSize/, "U sampling starts half a pixel inside each tile");
