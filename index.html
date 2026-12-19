@@ -195,7 +195,7 @@
       controls.target.set(0, 0, 0);
       controls.maxPolarAngle = Math.PI * 0.48;
 
-      // Local resource-pack textures with procedural fallback when an asset is absent.
+      // Procedural fallback remains available until the local atlas finishes loading.
       const textureCache = new Map();
       function pixelTexture(kind, face = "side") {
         const key = kind + ":" + face;
@@ -237,48 +237,50 @@
         const tex=new THREE.CanvasTexture(canvas); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
         textureCache.set(key,tex); return tex;
       }
-      // Vanilla Java 1.20.4 textures. Keep assets remote so Mojang artwork is not copied into this public repository.
-      const VANILLA_TEXTURE_BASE = "https://raw.githubusercontent.com/Faithful-Pack/Default-Java/1.20.4/assets/minecraft/textures/block/";
+      // Original 16x16 pixel-art atlas stored locally in this repository.
       const textureLoader = new THREE.TextureLoader();
-      textureLoader.setCrossOrigin("anonymous");
+      const atlasMaterials = [];
+      const tileByKind = {
+        cobblestone:0, oak_planks:1, spruce_planks:2, oak_log:3, oak_log_top:4,
+        glass:5, bed:6, bed_white:7, bed_frame:8, chest:9, chest_top:10,
+        chest_latch:11, craft_top:12, craft_side:13, furnace_side:14, furnace_front:15
+      };
       function makeMaterial(kind, face="side", options={}) {
-        const glass=kind==="glass";
-        const mat=new THREE.MeshStandardMaterial({
-          map:pixelTexture(kind,face),
-          roughness:glass?0.18:0.92,
-          metalness:0,
-          transparent:glass,
-          opacity:1,
-          alphaTest:glass?0.04:0,
-          depthWrite:true,
-          ...options
+        const key = kind === "oak_log" && face === "end" ? "oak_log_top"
+          : kind === "workbench" ? (face === "top" ? "craft_top" : "craft_side")
+          : kind === "furnace" ? (face === "front" ? "furnace_front" : "furnace_side")
+          : kind;
+        const index = tileByKind[key];
+        const glass = kind === "glass";
+        const mat = new THREE.MeshStandardMaterial({
+          map: pixelTexture(kind,face), roughness: glass ? 0.22 : 0.9,
+          metalness: 0, transparent: glass, opacity: glass ? 0.58 : 1,
+          depthWrite: !glass, ...options
         });
-        const files = {
-          cobblestone:"cobblestone.png",
-          oak_planks:"oak_planks.png",
-          spruce_planks:"spruce_planks.png",
-          oak_log:face==="end"?"oak_log_top.png":"oak_log.png",
-          glass:"glass.png",
-          workbench:face==="top"?"crafting_table_top.png":face==="front"?"crafting_table_front.png":"crafting_table_side.png",
-          furnace:face==="top"?"furnace_top.png":face==="front"?"furnace_front.png":"furnace_side.png"
-        };
-        const file=files[kind];
-        if(file) textureLoader.load(VANILLA_TEXTURE_BASE+file, tex=>{
-          if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
-          else tex.encoding=THREE.sRGBEncoding;
-          tex.magFilter=THREE.NearestFilter;
-          tex.minFilter=THREE.NearestFilter;
-          tex.generateMipmaps=false;
-          tex.wrapS=THREE.ClampToEdgeWrapping;
-          tex.wrapT=THREE.ClampToEdgeWrapping;
-          tex.needsUpdate=true;
-          mat.map=tex;
-          mat.needsUpdate=true;
-        },undefined,()=>{
-          console.warn("Vanilla texture unavailable:",file);
-        });
+        if (index !== undefined) atlasMaterials.push({ material: mat, index, glass });
         return mat;
       }
+      textureLoader.load("./textures/texture-atlas.png", atlas => {
+        if ("colorSpace" in atlas && THREE.SRGBColorSpace) atlas.colorSpace = THREE.SRGBColorSpace;
+        else atlas.encoding = THREE.sRGBEncoding;
+        atlas.magFilter = THREE.NearestFilter;
+        atlas.minFilter = THREE.NearestFilter;
+        atlas.generateMipmaps = false;
+        atlasMaterials.forEach(({material,index,glass}) => {
+          const tex = atlas.clone();
+          const col = index % 4, row = Math.floor(index / 4);
+          tex.repeat.set(0.25,0.25);
+          tex.offset.set(col*0.25, 1-(row+1)*0.25);
+          tex.magFilter = THREE.NearestFilter;
+          tex.minFilter = THREE.NearestFilter;
+          tex.generateMipmaps = false;
+          tex.wrapS = THREE.ClampToEdgeWrapping;
+          tex.wrapT = THREE.ClampToEdgeWrapping;
+          tex.needsUpdate = true;
+          material.map = tex;
+          material.needsUpdate = true;
+        });
+      }, undefined, error => console.warn("Local texture atlas unavailable", error));
       const materials = {
         cobblestone:makeMaterial("cobblestone"),
         oakPlanks:makeMaterial("oak_planks"),
@@ -288,9 +290,13 @@
         logEnd:makeMaterial("oak_log","end"),
         bed:makeMaterial("bed","side"),
         bedTop:makeMaterial("bed","top"),
+        bedWhite:makeMaterial("bed_white"),
+        bedFrame:makeMaterial("bed_frame"),
         chest:makeMaterial("chest"),
+        chestTop:makeMaterial("chest_top"),
+        chestLatch:makeMaterial("chest_latch"),
         workbench:[makeMaterial("workbench","side"),makeMaterial("workbench","side"),makeMaterial("workbench","top"),makeMaterial("workbench","top"),makeMaterial("workbench","front"),makeMaterial("workbench","side")],
-        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","top"),makeMaterial("furnace","top"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
+        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
       };
       const geo = new THREE.BoxGeometry(0.96,0.96,0.96);
       const house = new THREE.Group();
@@ -309,13 +315,14 @@
         const mesh=new THREE.Mesh(geometry,material); mesh.position.set(...position); mesh.userData.layer=layer; house.add(mesh); meshes.push(mesh); return mesh;
       }
       // Bed: low mattress, white pillow and four short legs.
-      const bedBase=new THREE.MeshStandardMaterial({color:0x7a3f24,roughness:0.9});
+      const bedBase=materials.bedFrame;
       addFurniture(new THREE.BoxGeometry(1.82,0.56,0.88),[materials.bed,materials.bed,materials.bedTop,materials.bed,materials.bed,materials.bed],[ -1.5,1.28,-2 ]);
-      addFurniture(new THREE.BoxGeometry(0.55,0.16,0.82),new THREE.MeshStandardMaterial({color:0xf5f5f4}),[-2.08,1.62,-2]);
+      addFurniture(new THREE.BoxGeometry(0.55,0.16,0.82),materials.bedWhite,[-2.08,1.62,-2]);
       for(const x of [-2.25,-0.75]) for(const z of [-2.32,-1.68]) addFurniture(new THREE.MeshStandardMaterial({color:0x68452a}) && new THREE.BoxGeometry(0.14,0.28,0.14),bedBase,[x,1.1,z]);
       // Chest body with lid and a small front latch facing +Z.
-      addFurniture(new THREE.BoxGeometry(.875,.875,.875),materials.chest,[2,1.4375,-2]);
-      addFurniture(new THREE.BoxGeometry(.18,.2,.07),new THREE.MeshStandardMaterial({color:0xd1d5db,metalness:.35,roughness:.45}),[2,1.42,-1.53]);
+      addFurniture(new THREE.BoxGeometry(.875,.68,.875),materials.chest,[2,1.34,-2]);
+      addFurniture(new THREE.BoxGeometry(.875,.19,.875),materials.chestTop,[2,1.775,-2]);
+      addFurniture(new THREE.BoxGeometry(.16,.22,.07),materials.chestLatch,[2,1.48,-1.53]);
       // Crafting table and furnace use distinct top/side/front face materials.
       addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.workbench,[1,1.48,-2]);
       addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.furnace,[2,1.48,-1]);

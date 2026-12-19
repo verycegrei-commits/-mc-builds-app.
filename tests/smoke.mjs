@@ -23,13 +23,6 @@ assert.match(html, /controls\s*\.\s*maxPolarAngle\s*=\s*Math\s*\.\s*PI\s*\*\s*0?
 assert.match(html, /#viewer\s+canvas\s*\{[^}]*touch-action\s*:\s*none\s*;[^}]*user-select\s*:\s*none\s*;/s, "canvas disables browser touch gestures and text selection");
 assert.match(html, /#viewer\s+canvas\s*\{[^}]*width\s*:\s*100%\s*;[^}]*height\s*:\s*100%\s*;/s, "WebGL canvas fills the viewer container");
 assert.ok(html.includes('id="resetView"'), "reset-view button exists");
-assert.ok(html.includes("https://raw.githubusercontent.com/Faithful-Pack/Default-Java/1.20.4/assets/minecraft/textures/block/"), "vanilla Java 1.20.4 block textures are loaded from the pinned asset source");
-assert.match(html, /textureLoader\s*\.\s*load\s*\(\s*VANILLA_TEXTURE_BASE\s*\+\s*file/, "block materials load their matching vanilla PNG textures");
-assert.ok(html.includes('oak_planks:"oak_planks.png"'), "oak walls use the vanilla oak plank texture");
-assert.ok(html.includes('spruce_planks:"spruce_planks.png"'), "roof uses the vanilla spruce plank texture");
-assert.ok(html.includes('cobblestone:"cobblestone.png"'), "foundation uses the vanilla cobblestone texture");
-assert.ok(html.includes('glass:"glass.png"'), "windows use the vanilla glass texture");
-assert.ok(html.includes('crafting_table_top.png') && html.includes('furnace_front.png'), "workbench and furnace use face-specific vanilla textures");
 assert.match(html, /new\s+THREE\s*\.\s*BoxGeometry\s*\(\s*1\.82\s*,\s*0\.56\s*,\s*0\.88\s*\)/, "bed uses a low mattress geometry");
 assert.match(html, /new\s+THREE\s*\.\s*BoxGeometry\s*\(\s*\.?875\s*,\s*\.?875\s*,\s*\.?875\s*\)/, "chest uses a reduced block geometry");
 assert.ok(html.includes('materials.workbench'), "crafting table uses face-specific materials");
@@ -45,7 +38,12 @@ assert.match(html, /new\s+THREE\s*\.\s*Vector3\s*\(\s*0(?:\.0)?\s*,\s*0\.42\s*,\
 assert.match(html, /kind\s*===\s*["']oak_log["']/, "oak logs use separate bark and end-grain face materials");
 assert.match(html, /transparent\s*:\s*glass\s*,\s*opacity\s*:\s*1/, "glass uses the native alpha channel without double-fading");
 assert.ok(html.includes("THREE.NearestFilter"), "vanilla pixel textures use nearest-neighbor filtering");
-assert.ok(html.includes("tex.encoding=THREE.sRGBEncoding"), "vanilla texture colors use sRGB encoding for the installed Three.js version");
+assert.ok(html.includes('textureLoader.load("./textures/texture-atlas.png"'), "original local texture atlas is loaded without CORS");
+assert.ok(html.includes("THREE.NearestFilter"), "local atlas uses nearest-neighbor filtering");
+assert.ok(html.includes("tex.generateMipmaps = false"), "local atlas disables mipmaps");
+assert.ok(html.includes("bedWhite:makeMaterial"), "bed pillow uses a dedicated white textile texture");
+assert.ok(html.includes("chestTop:makeMaterial") && html.includes("chestLatch:makeMaterial"), "chest has separate lid and latch textures");
+assert.ok(!html.includes("raw.githubusercontent.com/Faithful-Pack"), "no external texture pack assets are referenced");
 
 assert.match(html, /new\s+THREE\s*\.\s*Box3\s*\(\s*\)\s*\.\s*setFromObject\s*\(\s*house\s*\)/, "camera fitting uses Three.js bounding box of the build");
 assert.match(html, /controls\s*\.\s*minDistance\s*=\s*Math\s*\.\s*max\s*\(\s*sphere\s*\.\s*radius/, "OrbitControls minimum distance scales with model size");
