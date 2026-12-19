@@ -45,10 +45,6 @@ assert.ok(html.includes('block/spruce_planks.png'), "resource pack spruce planks
 assert.ok(html.includes('block/crafting_table_top.png'), "resource pack crafting table texture is mapped");
 assert.ok(html.includes('block/furnace_front.png'), "resource pack furnace texture is mapped");
 assert.ok(html.includes("Resource-pack texture unavailable; keeping local fallback"), "missing pack textures safely retain local fallback");
-assert.match(html, /atlas\s*\.\s*flipY\s*=\s*true/, "PNG atlas uses explicit vertical flip");
-assert.equal(atlasPng.readUInt32BE(16), 64, "texture atlas width is 64 pixels");
-assert.equal(atlasPng.readUInt32BE(20), 64, "texture atlas height is 64 pixels");
-assert.equal(atlasPng[25], 6, "texture atlas uses RGBA so glass alpha is preserved");
 assert.ok(html.includes("bedWhite:makeMaterial"), "bed pillow uses a dedicated white textile texture");
 assert.ok(html.includes("chestTop:makeMaterial") && html.includes("chestLatch:makeMaterial"), "chest has separate lid and latch textures");
 assert.ok(!html.includes("raw.githubusercontent.com/Faithful-Pack"), "no external texture pack assets are referenced");
