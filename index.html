@@ -237,7 +237,7 @@
         const tex=new THREE.CanvasTexture(canvas); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
         textureCache.set(key,tex); return tex;
       }
-      // Original 16x16 pixel-art atlas stored locally in this repository.
+      // Local atlas is retained as a fallback for textures without compatible block UVs.
       const textureLoader = new THREE.TextureLoader();
       const atlasMaterials = [];
       const tileByKind = {
@@ -260,35 +260,39 @@
         if (index !== undefined) atlasMaterials.push({ material: mat, index, glass });
         return mat;
       }
-      textureLoader.load("./textures/texture-atlas.png", atlas => {
-        if ("colorSpace" in atlas && THREE.SRGBColorSpace) atlas.colorSpace = THREE.SRGBColorSpace;
-        else atlas.encoding = THREE.sRGBEncoding;
-        atlas.magFilter = THREE.NearestFilter;
-        atlas.minFilter = THREE.NearestFilter;
-        atlas.generateMipmaps = false;
-        // PNG row 0 is the top row; flipY maps it to the highest v range.
-        atlas.flipY = true;
-        const tileSize = 16, atlasSize = 64, inset = 0.5;
-        atlasMaterials.forEach(({material,index,glass}) => {
-          const tex = atlas.clone();
-          tex.flipY = true;
-          const col = index % 4, row = Math.floor(index / 4);
-          const uMin = (col * tileSize + inset) / atlasSize;
-          const uMax = ((col + 1) * tileSize - inset) / atlasSize;
-          const vMin = ((3 - row) * tileSize + inset) / atlasSize;
-          const vMax = ((4 - row) * tileSize - inset) / atlasSize;
-          tex.repeat.set(uMax - uMin, vMax - vMin);
-          tex.offset.set(uMin, vMin);
+      // The complete upstream resource pack is bundled at build time. Use its
+      // native block textures where their UV layout matches this block geometry;
+      // the original local atlas remains a safe fallback for composite furniture.
+      const packTextureByTile = {
+        0: "block/cobblestone.png",
+        1: "block/oak_planks.png",
+        2: "block/spruce_planks.png",
+        3: "block/oak_log.png",
+        4: "block/oak_log_top.png",
+        5: "block/glass.png",
+        12: "block/crafting_table_top.png",
+        13: "block/crafting_table_side.png",
+        14: "block/furnace_side.png",
+        15: "block/furnace_front.png"
+      };
+      const packTextureLoader = new THREE.TextureLoader();
+      atlasMaterials.forEach(({material,index,glass}) => {
+        const relativePath = packTextureByTile[index];
+        if (!relativePath) return;
+        packTextureLoader.load("./resource-pack/assets/minecraft/textures/" + relativePath, tex => {
+          if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
+          else tex.encoding = THREE.sRGBEncoding;
           tex.magFilter = THREE.NearestFilter;
           tex.minFilter = THREE.NearestFilter;
           tex.generateMipmaps = false;
           tex.wrapS = THREE.ClampToEdgeWrapping;
           tex.wrapT = THREE.ClampToEdgeWrapping;
-          tex.needsUpdate = true;
           material.map = tex;
           material.needsUpdate = true;
+        }, undefined, error => {
+          console.warn("Resource-pack texture unavailable; keeping local fallback:", relativePath, error);
         });
-      }, undefined, error => console.warn("Local texture atlas unavailable", error));
+      });
       const materials = {
         cobblestone:makeMaterial("cobblestone"),
         oakPlanks:makeMaterial("oak_planks"),
