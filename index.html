@@ -275,6 +275,24 @@
         14: "block/furnace_side.png",
         15: "block/furnace_front.png"
       };
+
+      const materials = {
+        cobblestone:makeMaterial("cobblestone"),
+        oakPlanks:makeMaterial("oak_planks"),
+        spruce:makeMaterial("spruce_planks"),
+        glass:makeMaterial("glass"),
+        bark:makeMaterial("oak_log","side"),
+        logEnd:makeMaterial("oak_log","end"),
+        bed:makeMaterial("bed","side"),
+        bedTop:makeMaterial("bed","top"),
+        bedWhite:makeMaterial("bed_white"),
+        bedFrame:makeMaterial("bed_frame"),
+        chest:makeMaterial("chest"),
+        chestTop:makeMaterial("chest_top"),
+        chestLatch:makeMaterial("chest_latch"),
+        workbench:[makeMaterial("workbench","side"),makeMaterial("workbench","side"),makeMaterial("workbench","top"),makeMaterial("workbench","top"),makeMaterial("workbench","front"),makeMaterial("workbench","side")],
+        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
+      };
       const packTextureLoader = new THREE.TextureLoader();
       atlasMaterials.forEach(({material,index,glass}) => {
         const relativePath = packTextureByTile[index];
@@ -293,23 +311,6 @@
           console.warn("Resource-pack texture unavailable; keeping local fallback:", relativePath, error);
         });
       });
-      const materials = {
-        cobblestone:makeMaterial("cobblestone"),
-        oakPlanks:makeMaterial("oak_planks"),
-        spruce:makeMaterial("spruce_planks"),
-        glass:makeMaterial("glass"),
-        bark:makeMaterial("oak_log","side"),
-        logEnd:makeMaterial("oak_log","end"),
-        bed:makeMaterial("bed","side"),
-        bedTop:makeMaterial("bed","top"),
-        bedWhite:makeMaterial("bed_white"),
-        bedFrame:makeMaterial("bed_frame"),
-        chest:makeMaterial("chest"),
-        chestTop:makeMaterial("chest_top"),
-        chestLatch:makeMaterial("chest_latch"),
-        workbench:[makeMaterial("workbench","side"),makeMaterial("workbench","side"),makeMaterial("workbench","top"),makeMaterial("workbench","top"),makeMaterial("workbench","front"),makeMaterial("workbench","side")],
-        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
-      };
       const geo = new THREE.BoxGeometry(0.96,0.96,0.96);
       const house = new THREE.Group();
       const meshes=[];

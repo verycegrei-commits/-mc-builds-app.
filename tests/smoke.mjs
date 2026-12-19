@@ -45,6 +45,10 @@ assert.ok(html.includes('block/spruce_planks.png'), "resource pack spruce planks
 assert.ok(html.includes('block/crafting_table_top.png'), "resource pack crafting table texture is mapped");
 assert.ok(html.includes('block/furnace_front.png'), "resource pack furnace texture is mapped");
 assert.ok(html.includes("Resource-pack texture unavailable; keeping local fallback"), "missing pack textures safely retain local fallback");
+const materialsDeclarationIndex = html.indexOf("const materials = {");
+const textureApplicationIndex = html.indexOf("atlasMaterials.forEach");
+assert.ok(materialsDeclarationIndex >= 0 && textureApplicationIndex > materialsDeclarationIndex, "resource-pack textures are assigned only after all materials have been created");
+assert.match(html, /atlasMaterials\.forEach\s*\(\s*\(\{\s*material\s*,\s*index\s*,\s*glass\s*\}\)\s*=>/, "texture loader iterates over populated material references");
 assert.ok(html.includes("bedWhite:makeMaterial"), "bed pillow uses a dedicated white textile texture");
 assert.ok(html.includes("chestTop:makeMaterial") && html.includes("chestLatch:makeMaterial"), "chest has separate lid and latch textures");
 assert.ok(!html.includes("raw.githubusercontent.com/Faithful-Pack"), "no external texture pack assets are referenced");
