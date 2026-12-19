@@ -27,4 +27,21 @@ jobs:
           FILE_COUNT=$(find resource-pack/assets/minecraft/textures -type f | wc -l)
           echo "Texture files: $FILE_COUNT"
           test "$FILE_COUNT" -gt 100
+          for texture in \
+            block/cobblestone.png \
+            block/oak_planks.png \
+            block/spruce_planks.png \
+            block/oak_log.png \
+            block/oak_log_top.png \
+            block/glass.png \
+            block/crafting_table_top.png \
+            block/crafting_table_side.png \
+            block/furnace_side.png \
+            block/furnace_front.png; do
+            if [ -f "resource-pack/assets/minecraft/textures/$texture" ]; then
+              echo "FOUND $texture"
+            else
+              echo "MISSING $texture"
+            fi
+          done
           du -sh resource-pack
