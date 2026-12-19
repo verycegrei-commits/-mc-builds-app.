@@ -21,6 +21,7 @@ assert.match(html, /controls\s*\.\s*target\s*\.\s*set\s*\(\s*0\s*,\s*0\s*,\s*0\s
 assert.match(html, /controls\s*\.\s*enablePan\s*=\s*false/, "mobile pan is disabled");
 assert.match(html, /controls\s*\.\s*maxPolarAngle\s*=\s*Math\s*\.\s*PI\s*\*\s*0?\.48/, "camera cannot orbit below the foundation");
 assert.match(html, /#viewer\s+canvas\s*\{[^}]*touch-action\s*:\s*none\s*;[^}]*user-select\s*:\s*none\s*;/s, "canvas disables browser touch gestures and text selection");
+assert.match(html, /#viewer\s+canvas\s*\{[^}]*width\s*:\s*100%\s*;[^}]*height\s*:\s*100%\s*;/s, "WebGL canvas fills the viewer container");
 assert.ok(html.includes('id="resetView"'), "reset-view button exists");
 assert.match(html, /textureLoader\s*\.\s*load\s*\(\s*["']\.\/textures\/["']\s*\+\s*file/, "local resource-pack PNG textures are loaded");
 assert.ok(html.includes("Keep the self-contained pixel-art fallback"), "missing PNG files retain procedural fallback textures");
