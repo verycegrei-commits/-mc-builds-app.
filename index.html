@@ -237,20 +237,45 @@
         const tex=new THREE.CanvasTexture(canvas); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
         textureCache.set(key,tex); return tex;
       }
+      // Vanilla Java 1.20.4 textures. Keep assets remote so Mojang artwork is not copied into this public repository.
+      const VANILLA_TEXTURE_BASE = "https://raw.githubusercontent.com/Faithful-Pack/Default-Java/1.20.4/assets/minecraft/textures/block/";
       const textureLoader = new THREE.TextureLoader();
+      textureLoader.setCrossOrigin("anonymous");
       function makeMaterial(kind, face="side", options={}) {
         const glass=kind==="glass";
-        const mat=new THREE.MeshStandardMaterial({map:pixelTexture(kind,face),roughness:glass?0.25:0.88,transparent:glass,opacity:glass?0.45:1,depthWrite:!glass,...options});
+        const mat=new THREE.MeshStandardMaterial({
+          map:pixelTexture(kind,face),
+          roughness:glass?0.18:0.92,
+          metalness:0,
+          transparent:glass,
+          opacity:1,
+          alphaTest:glass?0.04:0,
+          depthWrite:true,
+          ...options
+        });
         const files = {
-          cobblestone:"cobblestone.png", oak_planks:"oak_planks.png", spruce_planks:"spruce_planks.png",
-          oak_log:face==="end"?"oak_log_top.png":"oak_log.png", glass:"glass.png",
+          cobblestone:"cobblestone.png",
+          oak_planks:"oak_planks.png",
+          spruce_planks:"spruce_planks.png",
+          oak_log:face==="end"?"oak_log_top.png":"oak_log.png",
+          glass:"glass.png",
           workbench:face==="top"?"crafting_table_top.png":face==="front"?"crafting_table_front.png":"crafting_table_side.png",
           furnace:face==="top"?"furnace_top.png":face==="front"?"furnace_front.png":"furnace_side.png"
         };
         const file=files[kind];
-        if(file) textureLoader.load("./textures/"+file, tex=>{
-          tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true; mat.map=tex; mat.needsUpdate=true;
-        },undefined,()=>{ /* Keep the self-contained pixel-art fallback. */ });
+        if(file) textureLoader.load(VANILLA_TEXTURE_BASE+file, tex=>{
+          tex.colorSpace=THREE.SRGBColorSpace || THREE.sRGBEncoding;
+          tex.magFilter=THREE.NearestFilter;
+          tex.minFilter=THREE.NearestFilter;
+          tex.generateMipmaps=false;
+          tex.wrapS=THREE.ClampToEdgeWrapping;
+          tex.wrapT=THREE.ClampToEdgeWrapping;
+          tex.needsUpdate=true;
+          mat.map=tex;
+          mat.needsUpdate=true;
+        },undefined,()=>{
+          console.warn("Vanilla texture unavailable:",file);
+        });
         return mat;
       }
       const materials = {
