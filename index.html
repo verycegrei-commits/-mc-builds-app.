@@ -264,7 +264,8 @@
         };
         const file=files[kind];
         if(file) textureLoader.load(VANILLA_TEXTURE_BASE+file, tex=>{
-          tex.colorSpace=THREE.SRGBColorSpace || THREE.sRGBEncoding;
+          if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace=THREE.SRGBColorSpace;
+          else tex.encoding=THREE.sRGBEncoding;
           tex.magFilter=THREE.NearestFilter;
           tex.minFilter=THREE.NearestFilter;
           tex.generateMipmaps=false;
