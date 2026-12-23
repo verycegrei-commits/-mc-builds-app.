@@ -18,6 +18,12 @@ assert.ok(app.includes("telegram.ready()") && app.includes("telegram.expand()"),
 assert.ok(app.includes("createBuildBlocks(build.id)"), "Each catalog entry maps to a 3D block model");
 assert.ok(app.includes("THREE.InstancedMesh"), "3D block rendering uses instanced meshes");
 assert.ok(app.includes("NearestFilter"), "Pixel-art texture filtering is enabled");
+
+assert.ok(app.includes("quartz_block_top.png") && app.includes("oak_log_top.png"), "Block faces use distinct vanilla top and side textures");
+assert.ok(app.includes("toneMappingExposure"), "Viewer avoids washing out pale block textures");
+assert.ok(app.includes("new THREE.BoxGeometry(size[0], size[1], size[2])"), "Renderer supports non-cubic panes, doors and slabs");
+assert.ok(app.includes("viewer-texture-status"), "Viewer surfaces texture loading failures instead of silently hiding them");
+
 assert.ok(app.includes("https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/"), "Preview uses the live bundled Minecraft resource-pack textures");
 assert.ok(app.includes("pointerdown") && app.includes("pointermove") && app.includes("wheel"), "Viewer supports touch and mouse controls");
 assert.ok(app.includes("craftix:favorites") && app.includes("craftix:checklists"), "Favorites and material checklists persist locally");
@@ -31,8 +37,13 @@ for (const build of catalog) {
   assert.ok(blocks.every((block) =>
     Number.isInteger(block.x) && Number.isInteger(block.y) && Number.isInteger(block.z) &&
     Number.isInteger(block.layer) && block.layer >= 1 && block.layer <= build.levels &&
-    typeof block.material === "string"
-  ), build.id + " has valid block positions, materials and layer indexes");
+    typeof block.material === "string" &&
+    Array.isArray(block.size) && block.size.length === 3 && block.size.every((value) => value > 0 && value <= 1) &&
+    Array.isArray(block.offset) && block.offset.length === 3
+  ), build.id + " has valid block positions, dimensions, materials and layer indexes");
+  assert.ok(blocks.some((block) => block.material === "oak_door_bottom"), build.id + " includes a lower door half");
+  assert.ok(blocks.some((block) => block.material === "oak_door_top"), build.id + " includes an upper door half");
+  assert.ok(blocks.some((block) => block.material === "glass_pane"), build.id + " includes thin framed glass panes");
   const materials = new Set(blocks.map((block) => block.material));
   modelStats.set(build.id, { blocks: blocks.length, materials: materials.size, layers: Math.max(...blocks.map((block) => block.layer)) });
 }
