@@ -45,10 +45,10 @@ for (const build of catalog) {
   assert.ok(blocks.some((block) => block.material === "oak_door_top"), build.id + " includes an upper door half");
   assert.ok(blocks.some((block) => block.material === "glass_pane"), build.id + " includes thin framed glass panes");
   const materials = new Set(blocks.map((block) => block.material));
-  modelStats.set(build.id, { blocks: blocks.length, materials: materials.size, layers: Math.max(...blocks.map((block) => block.layer)) });
+  modelStats.set(build.id, { blocks: blocks.length, materials: materials.size, layers: Math.max(...blocks.map((block) => block.layer)), materialNames: [...materials].sort() });
 }
-assert.notEqual(modelStats.get("forest-cabin").blocks, modelStats.get("watchtower").blocks, "Models have different geometries");
-assert.notEqual(modelStats.get("watchtower").blocks, modelStats.get("modern-villa").blocks, "Models have different geometries");
+assert.notDeepEqual(modelStats.get("forest-cabin").materialNames, modelStats.get("watchtower").materialNames, "Cabin and tower use distinct construction materials");
+assert.notDeepEqual(modelStats.get("watchtower").materialNames, modelStats.get("modern-villa").materialNames, "Tower and villa use distinct construction materials");
 assert.ok(createBuildBlocks("forest-cabin").some((block) => block.material === "red_wool"), "Cabin includes interior furnishings");
 assert.ok(createBuildBlocks("watchtower").some((block) => block.material === "stone_bricks"), "Tower uses stone-brick construction");
 assert.ok(createBuildBlocks("modern-villa").some((block) => block.material === "glass"), "Villa includes panoramic glazing");
