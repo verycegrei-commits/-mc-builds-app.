@@ -538,4 +538,5 @@ if (telegram) {
   }
 }
 
+// Keep the same relative catalog URL on production Pages and the isolated Worker preview.
 loadCatalog();
