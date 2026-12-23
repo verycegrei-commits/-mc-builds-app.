@@ -48,6 +48,7 @@ const MATERIALS = {
   chest: { path: "block/oak_planks.png", color: 0x9b682f }
 };
 
+const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
 const materialInstances = new Map();
 
 function safeStorageGet(key, fallback) {
@@ -114,7 +115,7 @@ function getMaterial(name) {
   materialInstances.set(name, material);
 
   new THREE.TextureLoader().load(
-    "./resource-pack/assets/minecraft/textures/" + definition.path,
+    TEXTURE_ROOT + definition.path,
     (texture) => {
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.magFilter = THREE.NearestFilter;
