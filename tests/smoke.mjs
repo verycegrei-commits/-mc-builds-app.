@@ -24,7 +24,10 @@ assert.ok(app.includes("toneMappingExposure"), "Viewer avoids washing out pale b
 assert.ok(app.includes("new THREE.BoxGeometry(size[0], size[1], size[2])"), "Renderer supports non-cubic panes, doors and slabs");
 assert.ok(app.includes("viewer-texture-status"), "Viewer surfaces texture loading failures instead of silently hiding them");
 
-assert.ok(app.includes("https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/"), "Preview uses the live bundled Minecraft resource-pack textures");
+assert.ok(app.includes("./vanilla-textures.json"), "Viewer loads the generated official vanilla texture index");
+assert.ok(app.includes("resources.download.minecraft.net"), "Block PNGs are loaded directly from Mojang official asset CDN");
+assert.ok(!app.includes("VanillaHD") && !app.includes("verycegrei-commits.github.io/-mc-builds-app./resource-pack/"), "No third-party texture pack or locally mirrored texture files are used");
+assert.ok(app.includes("setCrossOrigin(\"anonymous\")"), "Official Mojang CDN textures use anonymous CORS loading");
 assert.ok(app.includes("pointerdown") && app.includes("pointermove") && app.includes("wheel"), "Viewer supports touch and mouse controls");
 assert.ok(app.includes("craftix:favorites") && app.includes("craftix:checklists"), "Favorites and material checklists persist locally");
 
