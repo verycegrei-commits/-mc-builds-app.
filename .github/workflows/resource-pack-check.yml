@@ -41,12 +41,17 @@ jobs:
           assert len(data["textures"]) >= 20
           PY
           python3 - <<'PY'
-          import json, urllib.request
+          import json, struct, urllib.request
           d=json.load(open("vanilla-textures.json"))
           for name in ("block/cobblestone.png","block/oak_planks.png","block/quartz_block_top.png"):
-              url=d["textures"][name]
-              req=urllib.request.Request(url, method="HEAD", headers={"User-Agent":"Craftix-Vanilla-Texture-Check/1"})
+              req=urllib.request.Request(d["textures"][name], headers={"User-Agent":"Craftix-Vanilla-Texture-Check/1", "Origin":"https://craftix-preview.verycegrei.workers.dev"})
               with urllib.request.urlopen(req, timeout=30) as response:
+                  payload=response.read()
                   assert response.status == 200, (name, response.status)
-                  print(name, response.status, response.headers.get("Content-Type"))
+                  assert response.headers.get("Content-Type", "").startswith("image/png"), (name, response.headers.get("Content-Type"))
+                  assert response.headers.get("Access-Control-Allow-Origin") in ("*", "https://craftix-preview.verycegrei.workers.dev"), (name, response.headers)
+                  assert payload[:8] == b"\\x89PNG\\r\\n\\x1a\\n"
+                  width, height = struct.unpack(">II", payload[16:24])
+                  assert (width, height) == (16, 16), (name, width, height)
+                  print(name, response.status, width, "x", height, "CORS", response.headers.get("Access-Control-Allow-Origin"))
           PY
