@@ -51,6 +51,6 @@ assert.notDeepEqual(modelStats.get("forest-cabin").materialNames, modelStats.get
 assert.notDeepEqual(modelStats.get("watchtower").materialNames, modelStats.get("modern-villa").materialNames, "Tower and villa use distinct construction materials");
 assert.ok(createBuildBlocks("forest-cabin").some((block) => block.material === "red_wool"), "Cabin includes interior furnishings");
 assert.ok(createBuildBlocks("watchtower").some((block) => block.material === "stone_bricks"), "Tower uses stone-brick construction");
-assert.ok(createBuildBlocks("modern-villa").some((block) => block.material === "glass"), "Villa includes panoramic glazing");
+assert.ok(createBuildBlocks("modern-villa").some((block) => block.material === "glass_pane"), "Villa includes panoramic glazing");
 
 console.log("Craftix catalog smoke checks passed:", Object.fromEntries(modelStats));
