@@ -54,7 +54,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CF_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          WORKER_URL: ${{ vars.CRAFTIX_WORKER_URL }}
+          WORKER_URL: ${{ vars.CRAFTIX_WORKER_URL || 'https://craftix-bot.verycegrei.workers.dev' }}
         run: |
           missing=0
           for name in BOT_TOKEN CF_TOKEN CF_ACCOUNT_ID WORKER_URL; do
@@ -90,5 +90,5 @@ jobs:
         if: steps.preflight.outputs.ready == 'true'
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CRAFTIX_WORKER_URL: ${{ vars.CRAFTIX_WORKER_URL }}
+          CRAFTIX_WORKER_URL: ${{ vars.CRAFTIX_WORKER_URL || 'https://craftix-bot.verycegrei.workers.dev' }}
         run: node bot/configure.mjs
