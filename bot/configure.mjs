@@ -37,7 +37,8 @@ await callTelegram("setMyCommands", {
   commands: [
     { command: "start", description: "Запустить Craftix" },
     { command: "app", description: "Открыть Minecraft Builds" },
-    { command: "help", description: "Как пользоваться Craftix" }
+    { command: "help", description: "Как пользоваться Craftix" },
+    { command: "dev", description: "Поставить задачу Gemini (владелец)" }
   ]
 });
 await callTelegram("setChatMenuButton", {
