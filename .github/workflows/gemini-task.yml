@@ -1,0 +1,138 @@
+name: Craftix Gemini autonomous developer
+
+on:
+  repository_dispatch:
+    types: [craftix_gemini_task]
+  workflow_dispatch:
+    inputs:
+      task:
+        description: Engineering task for Gemini
+        required: true
+        type: string
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: craftix-gemini-${{ github.event.client_payload.requester_telegram_id || github.actor }}
+  cancel-in-progress: false
+
+jobs:
+  develop:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.client_payload.requester_telegram_id != '' &&
+       github.event.client_payload.requester_telegram_id == vars.OWNER_TELEGRAM_ID)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate request
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TASK: ${{ github.event.client_payload.task || inputs.task }}
+          REQUESTER: ${{ github.event.client_payload.requester_telegram_id || '' }}
+          OWNER_ID: ${{ vars.OWNER_TELEGRAM_ID }}
+        run: |
+          set -euo pipefail
+          if [ -z "$TASK" ] || [ "${#TASK}" -gt 4000 ]; then
+            echo "::error::Task is empty or exceeds 4000 characters."
+            exit 1
+          fi
+          if [ "$EVENT_NAME" = "repository_dispatch" ]; then
+            if [ -z "$OWNER_ID" ] || [ "$REQUESTER" != "$OWNER_ID" ]; then
+              echo "::error::Unauthorized Telegram requester."
+              exit 1
+            fi
+          fi
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: true
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Create isolated task branch and context
+        env:
+          TASK: ${{ github.event.client_payload.task || inputs.task }}
+          RUN_ID: ${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          branch="gemini/task-${RUN_ID}"
+          git switch -c "$branch"
+          mkdir -p .gemini
+          jq -n --arg task "$TASK" --arg run_id "$RUN_ID" \
+            '{task: $task, run_id: $run_id}' > .gemini/task.json
+          echo "TASK_BRANCH=$branch" >> "$GITHUB_ENV"
+      - name: Run Gemini CLI
+        uses: google-github-actions/run-gemini-cli@v0
+        env:
+          GEMINI_CLI_TRUST_WORKSPACE: "true"
+        with:
+          gemini_api_key: ${{ secrets.GEMINI_API_KEY }}
+          gemini_model: ${{ vars.GEMINI_MODEL }}
+          gemini_cli_version: ${{ vars.GEMINI_CLI_VERSION }}
+          workflow_name: craftix-gemini-task
+          settings: |-
+            {
+              "model": { "maxSessionTurns": 40 },
+              "telemetry": { "enabled": false },
+              "tools": {
+                "core": [
+                  "read_file",
+                  "write_file",
+                  "replace",
+                  "glob",
+                  "grep_search",
+                  "list_directory",
+                  "run_shell_command"
+                ]
+              }
+            }
+          prompt: "/gemini-task"
+      - name: Verify final changes
+        run: |
+          set -euo pipefail
+          test -f .gemini/task-report.md
+          npm run check
+          node --check bot/worker.mjs
+          node --check bot/configure.mjs
+          node --test bot/tests/*.test.mjs
+          if [ -f package.json ] && node -e "process.exit(require('./package.json').scripts?.['test:e2e'] ? 0 : 1)"; then
+            npm run test:e2e
+          fi
+      - name: Commit and push feature branch
+        id: publish_branch
+        env:
+          BRANCH: ${{ env.TASK_BRANCH }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git commit -m "feat: implement requested Craftix task"
+          git push --set-upstream origin "$BRANCH"
+          echo "changed=true" >> "$GITHUB_OUTPUT"
+      - name: Create draft pull request
+        if: steps.publish_branch.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ env.TASK_BRANCH }}
+        run: |
+          gh pr create --draft --base main --head "$BRANCH" \
+            --title "Gemini task: ${{ github.run_number }}" \
+            --body-file .gemini/task-report.md
+      - name: Upload task report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: craftix-gemini-task-report-${{ github.run_id }}
+          path: .gemini/task-report.md
+          if-no-files-found: ignore
+          retention-days: 14
