@@ -23,3 +23,5 @@
 .build-card:focus-visible,.chip:focus-visible,.nav-item:focus-visible,.icon-button:focus-visible,.save-build-button:focus-visible{outline:2px solid var(--green);outline-offset:3px}
 #viewer canvas{outline:none}
 @media(min-width:600px){.viewer-frame{height:380px}.resource-list{grid-template-columns:1fr 1fr}}
+
+#viewer .viewer-texture-status{position:absolute;z-index:3;top:8px;left:8px;right:8px;margin:0;padding:7px 9px;border:1px solid #e1a84e88;border-radius:8px;background:#1a1711e8;color:#ffd88b;font-size:10px;line-height:1.35;pointer-events:none}#viewer .viewer-texture-status[hidden]{display:none}
