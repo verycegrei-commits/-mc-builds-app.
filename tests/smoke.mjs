@@ -18,7 +18,7 @@ assert.ok(app.includes("telegram.ready()") && app.includes("telegram.expand()"),
 assert.ok(app.includes("createBuildBlocks(build.id)"), "Each catalog entry maps to a 3D block model");
 assert.ok(app.includes("THREE.InstancedMesh"), "3D block rendering uses instanced meshes");
 assert.ok(app.includes("NearestFilter"), "Pixel-art texture filtering is enabled");
-assert.ok(app.includes("./resource-pack/assets/minecraft/textures/"), "Bundled Minecraft resource-pack textures are used");
+assert.ok(app.includes("https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/"), "Preview uses the live bundled Minecraft resource-pack textures");
 assert.ok(app.includes("pointerdown") && app.includes("pointermove") && app.includes("wheel"), "Viewer supports touch and mouse controls");
 assert.ok(app.includes("craftix:favorites") && app.includes("craftix:checklists"), "Favorites and material checklists persist locally");
 
