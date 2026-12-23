@@ -55,4 +55,12 @@ jobs:
               exit 1
             fi
           done
+          # Validate every texture path actually referenced by the viewer.
+          while IFS= read -r texture; do
+            if [ ! -f "resource-pack/assets/minecraft/textures/${texture}" ]; then
+              echo "::error::Viewer references a texture that is missing from the pack: ${texture}"
+              exit 1
+            fi
+            echo "RENDERER TEXTURE OK: ${texture}"
+          done < <(grep -oE '"block/[A-Za-z0-9_]+\\.png"' app.js | tr -d '"' | sort -u)
           du -sh resource-pack
