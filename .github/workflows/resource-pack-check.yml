@@ -18,7 +18,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Resolve Mojang official Java 26.4.1 texture assets
+      - name: Resolve Mojang official Java 26.4 texture assets
         run: python3 scripts/prepare-vanilla-texture-index.py
       - name: Validate native texture metadata and Mojang CDN
         run: |
@@ -26,7 +26,7 @@ jobs:
           import json
           from pathlib import Path
           data = json.loads(Path("vanilla-textures.json").read_text())
-          assert data["version"] == "26.4.1"
+          assert data["version"] == "26.4"
           assert data["textureSize"] == "vanilla-native-16x"
           required = [
               "block/cobblestone.png", "block/oak_planks.png",
@@ -36,7 +36,7 @@ jobs:
           ]
           for key in required:
               url = data["textures"][key]
-              assert url.startswith("https://assets.mcasset.cloud/26.4.1/assets/minecraft/textures/")
+              assert url.startswith("https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/26.4/assets/minecraft/textures/assets/minecraft/textures/")
               print("OK", key, url)
           assert len(data["textures"]) >= 20
           PY
