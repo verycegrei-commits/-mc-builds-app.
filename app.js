@@ -597,5 +597,5 @@ if (telegram) {
   }
 }
 
-// Keep catalog data relative; texture assets are shared from the published Pages resource pack.
+// Catalog and vanilla texture index are served by the current deployment; original PNGs stay on the versioned asset archive.
 loadCatalog();
