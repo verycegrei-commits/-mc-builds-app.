@@ -26,6 +26,7 @@ assert.ok(app.includes("new THREE.BoxGeometry(size[0], size[1], size[2])"), "Ren
 assert.ok(app.includes("viewer-texture-status"), "Viewer surfaces texture loading failures instead of silently hiding them");
 
 assert.ok(app.includes("./vanilla-textures.json"), "Viewer loads the generated official vanilla texture index");
+assert.ok(app.includes('index.version !== "26.4"') && textureScript.includes('VERSION = "26.4"'), "Viewer and generated vanilla texture index use the same exact asset version");
 assert.ok(textureScript.includes("https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/"), "Block PNGs are loaded directly from exact-version vanilla asset archive");
 assert.ok(!app.includes("VanillaHD") && !app.includes("verycegrei-commits.github.io/-mc-builds-app./resource-pack/"), "No third-party texture pack or locally mirrored texture files are used");
 assert.ok(app.includes("setCrossOrigin(\"anonymous\")"), "Official Mojang CDN textures use anonymous CORS loading");
