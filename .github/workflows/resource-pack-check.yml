@@ -36,7 +36,7 @@ jobs:
           ]
           for key in required:
               url = data["textures"][key]
-              assert url.startswith("https://mcasset.cloud/26.4.1/assets/minecraft/textures/")
+              assert url.startswith("https://assets.mcasset.cloud/26.4.1/assets/minecraft/textures/")
               print("OK", key, url)
           assert len(data["textures"]) >= 20
           PY
