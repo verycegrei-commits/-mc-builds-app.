@@ -538,5 +538,5 @@ if (telegram) {
   }
 }
 
-// Keep the same relative catalog URL on production Pages and the isolated Worker preview.
+// Keep catalog data relative; texture assets are shared from the published Pages resource pack.
 loadCatalog();
