@@ -111,38 +111,62 @@ function renderScene() {
   if (renderer && scene && camera) renderer.render(scene, camera);
 }
 
-function getMaterial(name) {
-  if (materialInstances.has(name)) return materialInstances.get(name);
-  const definition = MATERIALS[name];
-  if (!definition) throw new Error("Unknown material: " + name);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: createFallbackTexture(definition.color),
-    roughness: definition.transparent ? 0.24 : 0.92,
-    transparent: Boolean(definition.transparent),
-    opacity: definition.transparent ? 0.78 : 1,
-    depthWrite: !definition.transparent
-  });
-  materialInstances.set(name, material);
-
-  new THREE.TextureLoader().load(
-    TEXTURE_ROOT + definition.path,
-    (texture) => {
+function textureFor(path, color) {
+  if (textureCache.has(path)) return textureCache.get(path);
+  const texture = createFallbackTexture(color);
+  textureCache.set(path, texture);
+  textureLoader.load(
+    TEXTURE_ROOT + path,
+    (loaded) => {
+      texture.image = loaded.image;
       texture.colorSpace = THREE.SRGBColorSpace;
       texture.magFilter = THREE.NearestFilter;
       texture.minFilter = THREE.NearestFilter;
       texture.generateMipmaps = false;
-      material.map?.dispose();
-      material.map = texture;
-      material.needsUpdate = true;
+      texture.needsUpdate = true;
+      loaded.dispose();
       renderScene();
     },
     undefined,
     () => {
-      // The procedural pixel texture stays active when a pack texture is unavailable.
+      textureFailures.add(path);
+      console.warn("Craftix texture unavailable:", TEXTURE_ROOT + path);
+      updateTextureStatus();
     }
   );
-  return material;
+  return texture;
+}
+
+function updateTextureStatus() {
+  let status = viewerHost.querySelector(".viewer-texture-status");
+  if (!status) {
+    status = document.createElement("p");
+    status.className = "viewer-texture-status";
+    viewerHost.appendChild(status);
+  }
+  status.hidden = textureFailures.size === 0;
+  if (!status.hidden) {
+    const names = Array.from(textureFailures).slice(0, 3).map((path) => path.split("/").pop());
+    status.textContent = "Не загрузились текстуры: " + names.join(", ");
+  }
+}
+
+function getMaterial(name) {
+  if (materialInstances.has(name)) return materialInstances.get(name);
+  const definition = MATERIALS[name];
+  if (!definition) throw new Error("Unknown material: " + name);
+  const materials = definition.faces.map((path) => new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: textureFor(path, definition.color),
+    roughness: definition.transparent ? 0.32 : 0.88,
+    metalness: 0,
+    transparent: Boolean(definition.transparent),
+    opacity: definition.opacity ?? (definition.transparent ? 0.68 : 1),
+    depthWrite: !definition.transparent,
+    side: definition.transparent ? THREE.DoubleSide : THREE.FrontSide
+  }));
+  materialInstances.set(name, materials);
+  return materials;
 }
 
 function renderCatalog() {
