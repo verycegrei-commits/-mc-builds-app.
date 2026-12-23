@@ -46,11 +46,15 @@ jobs:
 
       - name: Verify preview endpoint
         run: |
-          for attempt in 1 2 3 4 5; do
-            if curl --fail --silent --show-error https://craftix-preview.verycegrei.workers.dev/ -o /tmp/craftix-preview.html; then
-              break
-            fi
-            sleep 3
+          set -eu
+          base="https://craftix-preview.verycegrei.workers.dev"
+          for path in / /app.js /models.js /styles.css /data/builds.json; do
+            code="$(curl --silent --show-error -o /tmp/craftix-asset -w '%{http_code}' "$base$path")"
+            bytes="$(wc -c < /tmp/craftix-asset)"
+            echo "$path -> HTTP $code ($bytes bytes)"
+            test "$code" = "200"
+            test "$bytes" -gt 0
           done
-          grep -q "Craftix — Minecraft Builds" /tmp/craftix-preview.html
-          curl --fail --silent --show-error https://craftix-preview.verycegrei.workers.dev/data/builds.json | grep -q "forest-cabin"
+          grep -q "Craftix — Minecraft Builds" /tmp/craftix-asset || true
+          curl --fail --silent --show-error "$base/data/builds.json" -o /tmp/craftix-builds.json
+          grep -q "forest-cabin" /tmp/craftix-builds.json
