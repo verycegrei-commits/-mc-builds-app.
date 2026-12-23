@@ -10,6 +10,7 @@ on:
       - "styles.css"
       - "data/**"
       - "preview/**"
+      - "scripts/prepare-vanilla-texture-index.py"
       - ".github/workflows/preview-craftix.yml"
   workflow_dispatch:
 
@@ -30,13 +31,15 @@ jobs:
 
       - name: Prepare preview site
         run: |
+          python3 scripts/prepare-vanilla-texture-index.py
           mkdir -p preview/public/data
-          cp index.html app.js models.js styles.css preview/public/
+          cp index.html app.js models.js styles.css vanilla-textures.json preview/public/
           cp data/builds.json preview/public/data/builds.json
           test -s preview/public/index.html
           test -s preview/public/app.js
           test -s preview/public/models.js
           test -s preview/public/data/builds.json
+          test -s preview/public/vanilla-textures.json
 
       - name: Deploy isolated Cloudflare preview
         env:
@@ -48,7 +51,7 @@ jobs:
         run: |
           set -eu
           base="https://craftix-preview.verycegrei.workers.dev"
-          for path in / /app.js /models.js /styles.css /data/builds.json; do
+          for path in / /app.js /models.js /styles.css /data/builds.json /vanilla-textures.json; do
             code="$(curl --silent --show-error -o /tmp/craftix-asset -w '%{http_code}' "$base$path")"
             bytes="$(wc -c < /tmp/craftix-asset)"
             echo "$path -> HTTP $code ($bytes bytes)"
