@@ -33,23 +33,34 @@ let lastPinchDistance = 0;
 let sharedBlockGeometry = null;
 
 const MATERIALS = {
-  cobblestone: { path: "block/cobblestone.png", color: 0x777b7a },
-  stone_bricks: { path: "block/stone_bricks.png", color: 0x858783 },
-  oak_log: { path: "block/oak_log.png", color: 0x8c5c32 },
-  oak_planks: { path: "block/oak_planks.png", color: 0xb07c45 },
-  spruce_planks: { path: "block/spruce_planks.png", color: 0x715039 },
-  glass: { path: "block/glass.png", color: 0x9bd9e8, transparent: true },
-  red_wool: { path: "block/red_wool.png", color: 0xb83c36 },
-  white_concrete: { path: "block/white_concrete.png", color: 0xd8d8d1 },
-  quartz: { path: "block/quartz_block_side.png", color: 0xe6e1d7 },
-  dark_oak_planks: { path: "block/dark_oak_planks.png", color: 0x543b2b },
-  crafting_table: { path: "block/crafting_table_side.png", color: 0x96643a },
-  furnace: { path: "block/furnace_front.png", color: 0x686b6b },
-  chest: { path: "block/oak_planks.png", color: 0x9b682f }
+  cobblestone: { faces: ["block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png"], color: 0x777b7a },
+  stone_bricks: { faces: ["block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png"], color: 0x858783 },
+  stone_brick_stairs: { faces: ["block/stone_brick_stairs.png", "block/stone_brick_stairs.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_brick_stairs.png", "block/stone_brick_stairs.png"], color: 0x858783 },
+  oak_log: { faces: ["block/oak_log.png", "block/oak_log.png", "block/oak_log_top.png", "block/oak_log_top.png", "block/oak_log.png", "block/oak_log.png"], color: 0x8c5c32 },
+  oak_planks: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0xb07c45 },
+  spruce_planks: { faces: ["block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png"], color: 0x715039 },
+  spruce_stairs: { faces: ["block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png"], color: 0x715039 },
+  glass: { faces: ["block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png"], color: 0x9bd9e8, transparent: true },
+  glass_pane: { faces: ["block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png"], color: 0x9bd9e8, transparent: true },
+  red_wool: { faces: ["block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png"], color: 0xb83c36 },
+  white_concrete: { faces: ["block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png"], color: 0xd8d8d1 },
+  quartz: { faces: ["block/quartz_block_side.png", "block/quartz_block_side.png", "block/quartz_block_top.png", "block/quartz_block_bottom.png", "block/quartz_block_side.png", "block/quartz_block_side.png"], color: 0xe6e1d7 },
+  quartz_stairs: { faces: ["block/quartz_block_side.png", "block/quartz_block_side.png", "block/quartz_block_top.png", "block/quartz_block_bottom.png", "block/quartz_block_side.png", "block/quartz_block_side.png"], color: 0xe6e1d7 },
+  dark_oak_planks: { faces: ["block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png"], color: 0x543b2b },
+  oak_door_bottom: { faces: ["block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png"], color: 0x93643d },
+  oak_door_top: { faces: ["block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png"], color: 0x93643d },
+  lantern: { faces: ["block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png"], color: 0xe1a84e, transparent: true, opacity: 0.96 },
+  ladder: { faces: ["block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png"], color: 0x987044, transparent: true },
+  crafting_table: { faces: ["block/crafting_table_side.png", "block/crafting_table_side.png", "block/crafting_table_top.png", "block/crafting_table_side.png", "block/crafting_table_side.png", "block/crafting_table_side.png"], color: 0x96643a },
+  furnace: { faces: ["block/furnace_side.png", "block/furnace_side.png", "block/furnace_top.png", "block/furnace_top.png", "block/furnace_front.png", "block/furnace_side.png"], color: 0x686b6b },
+  chest: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0x9b682f }
 };
 
 const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
 const materialInstances = new Map();
+const textureCache = new Map();
+const textureFailures = new Set();
+const textureLoader = new THREE.TextureLoader();
 
 function safeStorageGet(key, fallback) {
   try {
