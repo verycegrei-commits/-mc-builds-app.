@@ -68,7 +68,7 @@ const vanillaTextureIndexPromise = fetch("./vanilla-textures.json", { cache: "fo
     return response.json();
   })
   .then((index) => {
-    if (index.version !== "26.4.1" || !index.textures) throw new Error("Unexpected vanilla texture index");
+    if (index.version !== "26.4" || !index.textures) throw new Error("Unexpected vanilla texture index");
     vanillaTextureIndex = index;
     return index;
   })
