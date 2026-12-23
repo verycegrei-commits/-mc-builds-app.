@@ -34,7 +34,7 @@ let lastPinchDistance = 0;
 const MATERIALS = {
   cobblestone: { faces: ["block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png"], color: 0x777b7a },
   stone_bricks: { faces: ["block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png"], color: 0x858783 },
-  stone_brick_stairs: { faces: ["block/stone_brick_stairs.png", "block/stone_brick_stairs.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_brick_stairs.png", "block/stone_brick_stairs.png"], color: 0x858783 },
+  stone_brick_stairs: { faces: ["block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png"], color: 0x858783 },
   oak_log: { faces: ["block/oak_log.png", "block/oak_log.png", "block/oak_log_top.png", "block/oak_log_top.png", "block/oak_log.png", "block/oak_log.png"], color: 0x8c5c32 },
   oak_planks: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0xb07c45 },
   spruce_planks: { faces: ["block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png"], color: 0x715039 },
