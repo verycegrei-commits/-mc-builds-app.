@@ -1,11 +1,12 @@
-name: Resource pack validation
+name: Official vanilla texture validation
 
 on:
   pull_request:
     branches: [main]
     paths:
-      - "scripts/prepare-resource-pack.sh"
-      - "licenses/**"
+      - "scripts/prepare-vanilla-texture-index.py"
+      - "app.js"
+      - "models.js"
       - ".github/workflows/resource-pack-check.yml"
   workflow_dispatch:
 
@@ -13,35 +14,44 @@ permissions:
   contents: read
 
 jobs:
-  validate-pack:
+  validate-vanilla:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Extract and verify full resource pack
-        run: bash scripts/prepare-resource-pack.sh
-      - name: Validate extracted content and attribution
+      - name: Resolve Mojang official Java 26.4 texture assets
+        run: python3 scripts/prepare-vanilla-texture-index.py
+      - name: Validate native texture metadata and Mojang CDN
         run: |
-          test -s resource-pack/UPSTREAM-LICENSE.txt
-          test -s resource-pack/UPSTREAM-NOTICE.txt
-          test -d resource-pack/assets/minecraft/textures
-          FILE_COUNT=$(find resource-pack/assets/minecraft/textures -type f | wc -l)
-          echo "Texture files: $FILE_COUNT"
-          test "$FILE_COUNT" -gt 100
-          for texture in \
-            block/cobblestone.png \
-            block/oak_planks.png \
-            block/spruce_planks.png \
-            block/oak_log.png \
-            block/oak_log_top.png \
-            block/glass.png \
-            block/crafting_table_top.png \
-            block/crafting_table_side.png \
-            block/furnace_side.png \
-            block/furnace_front.png; do
-            if [ -f "resource-pack/assets/minecraft/textures/$texture" ]; then
-              echo "FOUND $texture"
-            else
-              echo "MISSING $texture"
-            fi
-          done
-          du -sh resource-pack
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("vanilla-textures.json").read_text())
+          assert data["version"] == "26.4"
+          assert data["textureSize"] == "vanilla-native-16x"
+          required = [
+              "block/cobblestone.png", "block/oak_planks.png",
+              "block/oak_log_top.png", "block/glass.png",
+              "block/quartz_block_top.png", "block/oak_door_bottom.png",
+              "block/lantern.png", "block/white_concrete.png",
+          ]
+          for key in required:
+              url = data["textures"][key]
+              assert url.startswith("https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/26.4/assets/minecraft/textures/")
+              print("OK", key, url)
+          assert len(data["textures"]) >= 20
+          PY
+          python3 - <<'PY'
+          import json, struct, urllib.request
+          d=json.load(open("vanilla-textures.json"))
+          for name in ("block/cobblestone.png","block/oak_planks.png","block/quartz_block_top.png"):
+              req=urllib.request.Request(d["textures"][name], headers={"User-Agent":"Craftix-Vanilla-Texture-Check/1", "Origin":"https://craftix-preview.verycegrei.workers.dev"})
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  payload=response.read()
+                  assert response.status == 200, (name, response.status)
+                  assert response.headers.get("Content-Type", "").startswith("image/png"), (name, response.headers.get("Content-Type"))
+                  assert response.headers.get("Access-Control-Allow-Origin") in ("*", "https://craftix-preview.verycegrei.workers.dev"), (name, response.headers)
+                  assert payload[:8] == b"\x89PNG\r\n\x1a\n"
+                  width, height = struct.unpack(">II", payload[16:24])
+                  assert (width, height) == (16, 16), (name, width, height)
+                  print(name, response.status, width, "x", height, "CORS", response.headers.get("Access-Control-Allow-Origin"))
+          PY

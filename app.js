@@ -30,26 +30,54 @@ let pitch = 0.48;
 let cameraDistance = 18;
 let cameraTarget = new THREE.Vector3(0, 2, 0);
 let lastPinchDistance = 0;
-let sharedBlockGeometry = null;
 
 const MATERIALS = {
-  cobblestone: { path: "block/cobblestone.png", color: 0x777b7a },
-  stone_bricks: { path: "block/stone_bricks.png", color: 0x858783 },
-  oak_log: { path: "block/oak_log.png", color: 0x8c5c32 },
-  oak_planks: { path: "block/oak_planks.png", color: 0xb07c45 },
-  spruce_planks: { path: "block/spruce_planks.png", color: 0x715039 },
-  glass: { path: "block/glass.png", color: 0x9bd9e8, transparent: true },
-  red_wool: { path: "block/red_wool.png", color: 0xb83c36 },
-  white_concrete: { path: "block/white_concrete.png", color: 0xd8d8d1 },
-  quartz: { path: "block/quartz_block_side.png", color: 0xe6e1d7 },
-  dark_oak_planks: { path: "block/dark_oak_planks.png", color: 0x543b2b },
-  crafting_table: { path: "block/crafting_table_side.png", color: 0x96643a },
-  furnace: { path: "block/furnace_front.png", color: 0x686b6b },
-  chest: { path: "block/oak_planks.png", color: 0x9b682f }
+  cobblestone: { faces: ["block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png"], color: 0x777b7a },
+  stone_bricks: { faces: ["block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png"], color: 0x858783 },
+  stone_brick_stairs: { faces: ["block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png", "block/stone_bricks.png"], color: 0x858783 },
+  oak_log: { faces: ["block/oak_log.png", "block/oak_log.png", "block/oak_log_top.png", "block/oak_log_top.png", "block/oak_log.png", "block/oak_log.png"], color: 0x8c5c32 },
+  oak_planks: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0xb07c45 },
+  spruce_planks: { faces: ["block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png"], color: 0x715039 },
+  spruce_stairs: { faces: ["block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png", "block/spruce_planks.png"], color: 0x715039 },
+  glass: { faces: ["block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png"], color: 0x9bd9e8, transparent: true },
+  glass_pane: { faces: ["block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png", "block/glass.png"], color: 0x9bd9e8, transparent: true },
+  red_wool: { faces: ["block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png", "block/red_wool.png"], color: 0xb83c36 },
+  white_concrete: { faces: ["block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png", "block/white_concrete.png"], color: 0xd8d8d1 },
+  quartz: { faces: ["block/quartz_block_side.png", "block/quartz_block_side.png", "block/quartz_block_top.png", "block/quartz_block_bottom.png", "block/quartz_block_side.png", "block/quartz_block_side.png"], color: 0xe6e1d7 },
+  quartz_stairs: { faces: ["block/quartz_block_side.png", "block/quartz_block_side.png", "block/quartz_block_top.png", "block/quartz_block_bottom.png", "block/quartz_block_side.png", "block/quartz_block_side.png"], color: 0xe6e1d7 },
+  dark_oak_planks: { faces: ["block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png", "block/dark_oak_planks.png"], color: 0x543b2b },
+  oak_door_bottom: { faces: ["block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png", "block/oak_door_bottom.png"], color: 0x93643d },
+  oak_door_top: { faces: ["block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png", "block/oak_door_top.png"], color: 0x93643d },
+  lantern: { faces: ["block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png", "block/lantern.png"], color: 0xe1a84e, transparent: true, opacity: 0.96 },
+  ladder: { faces: ["block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png", "block/ladder.png"], color: 0x987044, transparent: true },
+  crafting_table: { faces: ["block/crafting_table_side.png", "block/crafting_table_side.png", "block/crafting_table_top.png", "block/crafting_table_side.png", "block/crafting_table_side.png", "block/crafting_table_side.png"], color: 0x96643a },
+  furnace: { faces: ["block/furnace_side.png", "block/furnace_side.png", "block/furnace_top.png", "block/furnace_top.png", "block/furnace_front.png", "block/furnace_side.png"], color: 0x686b6b },
+  chest: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0x9b682f }
 };
 
-const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
 const materialInstances = new Map();
+const textureCache = new Map();
+const textureFailures = new Set();
+const textureLoader = new THREE.TextureLoader();
+textureLoader.setCrossOrigin("anonymous");
+
+let vanillaTextureIndex = null;
+const vanillaTextureIndexPromise = fetch("./vanilla-textures.json", { cache: "force-cache" })
+  .then((response) => {
+    if (!response.ok) throw new Error("Vanilla texture index HTTP " + response.status);
+    return response.json();
+  })
+  .then((index) => {
+    if (index.version !== "26.4" || !index.textures) throw new Error("Unexpected vanilla texture index");
+    vanillaTextureIndex = index;
+    return index;
+  })
+  .catch((error) => {
+    console.error("Could not load official vanilla texture index:", error);
+    textureFailures.add("vanilla-textures.json");
+    updateTextureStatus();
+    throw error;
+  });
 
 function safeStorageGet(key, fallback) {
   try {
@@ -72,22 +100,12 @@ let favorites = new Set(safeStorageGet("craftix:favorites", []));
 let checklistState = safeStorageGet("craftix:checklists", {});
 
 function createFallbackTexture(color) {
+  // Flat neutral placeholder only; never synthesize fake pixel-art textures.
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 16;
   const context = canvas.getContext("2d");
-  const base = "#" + color.toString(16).padStart(6, "0");
-  context.fillStyle = base;
+  context.fillStyle = "#" + color.toString(16).padStart(6, "0");
   context.fillRect(0, 0, 16, 16);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const variation = ((x * 7 + y * 11 + (x * y) % 5) % 9) - 4;
-      const shade = Math.max(0, Math.min(255, 128 + variation * 4));
-      if ((x + y) % 3 === 0) {
-        context.fillStyle = "rgba(" + shade + "," + shade + "," + shade + ",0.12)";
-        context.fillRect(x, y, 1, 1);
-      }
-    }
-  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
@@ -100,38 +118,71 @@ function renderScene() {
   if (renderer && scene && camera) renderer.render(scene, camera);
 }
 
+function textureFor(path, color) {
+  if (textureCache.has(path)) return textureCache.get(path);
+  const texture = createFallbackTexture(color);
+  textureCache.set(path, texture);
+
+  vanillaTextureIndexPromise.then((index) => {
+    const url = index.textures[path];
+    if (!url) throw new Error("Texture is absent from official vanilla index: " + path);
+    textureLoader.load(
+      url,
+      (loaded) => {
+        texture.image = loaded.image;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
+        texture.needsUpdate = true;
+        loaded.dispose();
+        renderScene();
+      },
+      undefined,
+      () => {
+        textureFailures.add(path);
+        console.error("Official Minecraft texture failed to load:", path, url);
+        updateTextureStatus();
+      }
+    );
+  }).catch((error) => {
+    textureFailures.add(path);
+    console.error(error);
+    updateTextureStatus();
+  });
+  return texture;
+}
+
+function updateTextureStatus() {
+  let status = viewerHost.querySelector(".viewer-texture-status");
+  if (!status) {
+    status = document.createElement("p");
+    status.className = "viewer-texture-status";
+    viewerHost.appendChild(status);
+  }
+  status.hidden = textureFailures.size === 0;
+  if (!status.hidden) {
+    const names = Array.from(textureFailures).slice(0, 3).map((path) => path.split("/").pop());
+    status.textContent = "Не загрузились оригинальные текстуры Minecraft: " + names.join(", ");
+  }
+}
+
 function getMaterial(name) {
   if (materialInstances.has(name)) return materialInstances.get(name);
   const definition = MATERIALS[name];
   if (!definition) throw new Error("Unknown material: " + name);
-  const material = new THREE.MeshStandardMaterial({
+  const materials = definition.faces.map((path) => new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    map: createFallbackTexture(definition.color),
-    roughness: definition.transparent ? 0.24 : 0.92,
+    map: textureFor(path, definition.color),
+    roughness: definition.transparent ? 0.32 : 0.88,
+    metalness: 0,
     transparent: Boolean(definition.transparent),
-    opacity: definition.transparent ? 0.78 : 1,
-    depthWrite: !definition.transparent
-  });
-  materialInstances.set(name, material);
-
-  new THREE.TextureLoader().load(
-    TEXTURE_ROOT + definition.path,
-    (texture) => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      material.map?.dispose();
-      material.map = texture;
-      material.needsUpdate = true;
-      renderScene();
-    },
-    undefined,
-    () => {
-      // The procedural pixel texture stays active when a pack texture is unavailable.
-    }
-  );
-  return material;
+    opacity: definition.opacity ?? (definition.transparent ? 0.68 : 1),
+    depthWrite: !definition.transparent,
+    side: definition.transparent ? THREE.DoubleSide : THREE.FrontSide
+  }));
+  materialInstances.set(name, materials);
+  return materials;
 }
 
 function renderCatalog() {
@@ -302,12 +353,10 @@ function disposeViewer() {
   modelMeshes = [];
   if (scene) {
     scene.traverse((object) => {
-      if (object.geometry && object.geometry !== sharedBlockGeometry) object.geometry.dispose();
+      if (object.geometry) object.geometry.dispose();
     });
     scene = null;
   }
-  sharedBlockGeometry?.dispose();
-  sharedBlockGeometry = null;
   renderer?.dispose();
   renderer = null;
   camera = null;
@@ -345,8 +394,8 @@ function createViewer(build) {
   try {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x111912);
-    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 2.0));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 0.82));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.18);
     keyLight.position.set(8, 14, 10);
     scene.add(keyLight);
 
@@ -357,23 +406,26 @@ function createViewer(build) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     renderer.domElement.setAttribute("aria-label", "Интерактивная 3D-модель " + build.title);
     viewerHost.appendChild(renderer.domElement);
 
     const blocks = createBuildBlocks(build.id);
     const model = new THREE.Group();
     model.name = "build-model";
-    sharedBlockGeometry = new THREE.BoxGeometry(0.98, 0.98, 0.98);
 
-    const minX = Math.min(...blocks.map((block) => block.x));
-    const maxX = Math.max(...blocks.map((block) => block.x));
-    const minZ = Math.min(...blocks.map((block) => block.z));
-    const maxZ = Math.max(...blocks.map((block) => block.z));
+    const minX = Math.min(...blocks.map((block) => block.x + block.offset[0] - block.size[0] / 2));
+    const maxX = Math.max(...blocks.map((block) => block.x + block.offset[0] + block.size[0] / 2));
+    const minZ = Math.min(...blocks.map((block) => block.z + block.offset[2] - block.size[2] / 2));
+    const maxZ = Math.max(...blocks.map((block) => block.z + block.offset[2] + block.size[2] / 2));
     model.position.set(-(minX + maxX) / 2, 0, -(minZ + maxZ) / 2);
 
+    // Instances are grouped by layer, material and exact shape. This keeps
+    // mobile rendering efficient while allowing thin panes, doors and slabs.
     const grouped = new Map();
     for (const block of blocks) {
-      const key = block.layer + "|" + block.material;
+      const key = block.layer + "|" + block.material + "|" + block.size.join(",");
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(block);
     }
@@ -383,10 +435,16 @@ function createViewer(build) {
       const parts = key.split("|");
       const layer = Number(parts[0]);
       const materialName = parts[1];
-      const instanced = new THREE.InstancedMesh(sharedBlockGeometry, getMaterial(materialName), items.length);
+      const size = parts[2].split(",").map(Number);
+      const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
+      const instanced = new THREE.InstancedMesh(geometry, getMaterial(materialName), items.length);
       instanced.userData.layer = layer;
       items.forEach((block, index) => {
-        dummy.position.set(block.x, block.y + 0.5, block.z);
+        dummy.position.set(
+          block.x + block.offset[0],
+          block.y + 0.5 + block.offset[1],
+          block.z + block.offset[2]
+        );
         dummy.updateMatrix();
         instanced.setMatrixAt(index, dummy.matrix);
       });
@@ -395,6 +453,7 @@ function createViewer(build) {
       modelMeshes.push(instanced);
     }
     scene.add(model);
+    updateTextureStatus();
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
@@ -538,5 +597,5 @@ if (telegram) {
   }
 }
 
-// Keep catalog data relative; texture assets are shared from the published Pages resource pack.
+// Catalog and vanilla texture index are served by the current deployment; original PNGs stay on the versioned asset archive.
 loadCatalog();
