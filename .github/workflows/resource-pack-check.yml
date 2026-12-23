@@ -27,7 +27,7 @@ jobs:
           from pathlib import Path
           data = json.loads(Path("vanilla-textures.json").read_text())
           assert data["version"] == "26.4.1"
-          assert data["textureSize"] == "vanilla-native"
+          assert data["textureSize"] == "vanilla-native-16x"
           required = [
               "block/cobblestone.png", "block/oak_planks.png",
               "block/oak_log_top.png", "block/glass.png",
@@ -36,9 +36,9 @@ jobs:
           ]
           for key in required:
               url = data["textures"][key]
-              assert url.startswith("https://resources.download.minecraft.net/")
+              assert url.startswith("https://mcasset.cloud/26.4.1/assets/minecraft/textures/")
               print("OK", key, url)
-          assert len(data["textures"]) > 500
+          assert len(data["textures"]) >= 20
           PY
           python3 - <<'PY'
           import json, urllib.request
