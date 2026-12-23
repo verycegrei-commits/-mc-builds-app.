@@ -4,6 +4,7 @@ import { createBuildBlocks, BUILD_MODEL_IDS } from "../models.js";
 
 const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
 const app = await readFile(new URL("../app.js", import.meta.url), "utf8");
+const textureScript = await readFile(new URL("../scripts/prepare-vanilla-texture-index.py", import.meta.url), "utf8");
 const css = await readFile(new URL("../styles.css", import.meta.url), "utf8");
 const catalog = JSON.parse(await readFile(new URL("../data/builds.json", import.meta.url), "utf8"));
 
@@ -25,7 +26,7 @@ assert.ok(app.includes("new THREE.BoxGeometry(size[0], size[1], size[2])"), "Ren
 assert.ok(app.includes("viewer-texture-status"), "Viewer surfaces texture loading failures instead of silently hiding them");
 
 assert.ok(app.includes("./vanilla-textures.json"), "Viewer loads the generated official vanilla texture index");
-assert.ok(app.includes("mcasset.cloud"), "Block PNGs are loaded directly from exact-version vanilla asset archive");
+assert.ok(textureScript.includes("https://mcasset.cloud/"), "Block PNGs are loaded directly from exact-version vanilla asset archive");
 assert.ok(!app.includes("VanillaHD") && !app.includes("verycegrei-commits.github.io/-mc-builds-app./resource-pack/"), "No third-party texture pack or locally mirrored texture files are used");
 assert.ok(app.includes("setCrossOrigin(\"anonymous\")"), "Official Mojang CDN textures use anonymous CORS loading");
 assert.ok(app.includes("pointerdown") && app.includes("pointermove") && app.includes("wheel"), "Viewer supports touch and mouse controls");
