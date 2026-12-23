@@ -30,7 +30,6 @@ let pitch = 0.48;
 let cameraDistance = 18;
 let cameraTarget = new THREE.Vector3(0, 2, 0);
 let lastPinchDistance = 0;
-let sharedBlockGeometry = null;
 
 const MATERIALS = {
   cobblestone: { faces: ["block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png", "block/cobblestone.png"], color: 0x777b7a },
@@ -337,12 +336,10 @@ function disposeViewer() {
   modelMeshes = [];
   if (scene) {
     scene.traverse((object) => {
-      if (object.geometry && object.geometry !== sharedBlockGeometry) object.geometry.dispose();
+      if (object.geometry) object.geometry.dispose();
     });
     scene = null;
   }
-  sharedBlockGeometry?.dispose();
-  sharedBlockGeometry = null;
   renderer?.dispose();
   renderer = null;
   camera = null;
@@ -380,8 +377,8 @@ function createViewer(build) {
   try {
     scene = new THREE.Scene();
     scene.background = new THREE.Color(0x111912);
-    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 2.0));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 0.82));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 1.18);
     keyLight.position.set(8, 14, 10);
     scene.add(keyLight);
 
@@ -392,23 +389,26 @@ function createViewer(build) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.12;
     renderer.domElement.setAttribute("aria-label", "Интерактивная 3D-модель " + build.title);
     viewerHost.appendChild(renderer.domElement);
 
     const blocks = createBuildBlocks(build.id);
     const model = new THREE.Group();
     model.name = "build-model";
-    sharedBlockGeometry = new THREE.BoxGeometry(0.98, 0.98, 0.98);
 
-    const minX = Math.min(...blocks.map((block) => block.x));
-    const maxX = Math.max(...blocks.map((block) => block.x));
-    const minZ = Math.min(...blocks.map((block) => block.z));
-    const maxZ = Math.max(...blocks.map((block) => block.z));
+    const minX = Math.min(...blocks.map((block) => block.x + block.offset[0] - block.size[0] / 2));
+    const maxX = Math.max(...blocks.map((block) => block.x + block.offset[0] + block.size[0] / 2));
+    const minZ = Math.min(...blocks.map((block) => block.z + block.offset[2] - block.size[2] / 2));
+    const maxZ = Math.max(...blocks.map((block) => block.z + block.offset[2] + block.size[2] / 2));
     model.position.set(-(minX + maxX) / 2, 0, -(minZ + maxZ) / 2);
 
+    // Instances are grouped by layer, material and exact shape. This keeps
+    // mobile rendering efficient while allowing thin panes, doors and slabs.
     const grouped = new Map();
     for (const block of blocks) {
-      const key = block.layer + "|" + block.material;
+      const key = block.layer + "|" + block.material + "|" + block.size.join(",");
       if (!grouped.has(key)) grouped.set(key, []);
       grouped.get(key).push(block);
     }
@@ -418,10 +418,16 @@ function createViewer(build) {
       const parts = key.split("|");
       const layer = Number(parts[0]);
       const materialName = parts[1];
-      const instanced = new THREE.InstancedMesh(sharedBlockGeometry, getMaterial(materialName), items.length);
+      const size = parts[2].split(",").map(Number);
+      const geometry = new THREE.BoxGeometry(size[0], size[1], size[2]);
+      const instanced = new THREE.InstancedMesh(geometry, getMaterial(materialName), items.length);
       instanced.userData.layer = layer;
       items.forEach((block, index) => {
-        dummy.position.set(block.x, block.y + 0.5, block.z);
+        dummy.position.set(
+          block.x + block.offset[0],
+          block.y + 0.5 + block.offset[1],
+          block.z + block.offset[2]
+        );
         dummy.updateMatrix();
         instanced.setMatrixAt(index, dummy.matrix);
       });
@@ -430,6 +436,7 @@ function createViewer(build) {
       modelMeshes.push(instanced);
     }
     scene.add(model);
+    updateTextureStatus();
 
     const ground = new THREE.Mesh(
       new THREE.PlaneGeometry(40, 40),
