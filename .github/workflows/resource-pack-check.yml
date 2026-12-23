@@ -62,5 +62,5 @@ jobs:
               exit 1
             fi
             echo "RENDERER TEXTURE OK: ${texture}"
-          done < <(grep -oE '"block/[A-Za-z0-9_]+\\.png"' app.js | tr -d '"' | sort -u)
+          done < <(grep -oE '"block/[A-Za-z0-9_]+\.png"' app.js | tr -d '"' | sort -u)
           du -sh resource-pack
