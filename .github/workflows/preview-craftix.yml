@@ -58,3 +58,5 @@ jobs:
           grep -q "Craftix — Minecraft Builds" /tmp/craftix-asset || true
           curl --fail --silent --show-error "$base/data/builds.json" -o /tmp/craftix-builds.json
           grep -q "forest-cabin" /tmp/craftix-builds.json
+          curl --fail --silent --show-error "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/block/cobblestone.png" -o /tmp/craftix-cobblestone.png
+          file --brief --mime-type /tmp/craftix-cobblestone.png | grep -q "^image/png$"
