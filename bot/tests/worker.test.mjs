@@ -4,7 +4,10 @@ import worker from "../worker.mjs";
 
 const env = {
   TELEGRAM_BOT_TOKEN: "123456:test-token",
-  TELEGRAM_WEBHOOK_SECRET: "test-secret"
+  TELEGRAM_WEBHOOK_SECRET: "test-secret",
+  OWNER_TELEGRAM_ID: "777",
+  GITHUB_DISPATCH_TOKEN: "test-github-token",
+  GITHUB_REPOSITORY: "verycegrei-commits/-mc-builds-app."
 };
 
 function webhookRequest(message, secret = "test-secret") {
@@ -99,6 +102,76 @@ test("non-command messages are safely ignored", async () => {
     );
     assert.equal(response.status, 200);
     assert.equal(called, false);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+
+test("Gemini task dispatch is restricted to the configured owner", async () => {
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push({ url: String(url), options });
+    if (String(url).includes("api.telegram.org")) {
+      return new Response(JSON.stringify({ ok: true, result: true }));
+    }
+    return new Response(null, { status: 204 });
+  };
+  try {
+    const denied = await worker.fetch(webhookRequest({
+      chat: { id: 42, type: "private" },
+      from: { id: 999 },
+      text: "/dev Проверь приложение"
+    }), env);
+    assert.equal(denied.status, 200);
+    assert.equal(sent.length, 1);
+    assert.ok(JSON.parse(sent[0].options.body).text.includes("только владельцу"));
+
+    const allowed = await worker.fetch(webhookRequest({
+      chat: { id: 42, type: "private" },
+      from: { id: 777 },
+      text: "/dev Проверь мобильную версию приложения"
+    }), env);
+    assert.equal(allowed.status, 200);
+    assert.equal(sent.length, 3);
+    const dispatch = sent.find((item) => item.url.endsWith("/dispatches"));
+    assert.ok(dispatch);
+    assert.equal(dispatch.options.method, "POST");
+    const payload = JSON.parse(dispatch.options.body);
+    assert.equal(payload.event_type, "craftix_gemini_task");
+    assert.equal(payload.client_payload.requester_telegram_id, "777");
+    assert.equal(payload.client_payload.task, "Проверь мобильную версию приложения");
+    assert.equal(dispatch.options.headers.authorization, "Bearer test-github-token");
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("Gemini task dispatch requires a private chat and rejects oversized tasks", async () => {
+  const originalFetch = globalThis.fetch;
+  const sent = [];
+  globalThis.fetch = async (url, options) => {
+    sent.push({ url: String(url), payload: JSON.parse(options.body) });
+    return new Response(JSON.stringify({ ok: true, result: true }), { status: 200 });
+  };
+  try {
+    await worker.fetch(webhookRequest({
+      chat: { id: -100, type: "group" },
+      from: { id: 777 },
+      text: "/dev Сделай работу в репозитории"
+    }), env);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].payload.text.includes("только владельцу"));
+
+    sent.length = 0;
+    await worker.fetch(webhookRequest({
+      chat: { id: 42, type: "private" },
+      from: { id: 777 },
+      text: "/dev " + "x".repeat(4001)
+    }), env);
+    assert.equal(sent.length, 1);
+    assert.ok(sent[0].payload.text.includes("4000"));
   } finally {
     globalThis.fetch = originalFetch;
   }

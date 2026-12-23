@@ -15,8 +15,9 @@ const HELP_TEXT = [
   "/start — приветствие и запуск",
   "/app — открыть Minecraft Builds",
   "/help — эта инструкция",
+  "/dev <задача> — поставить задачу Gemini (только владелец)",
   "",
-  "В приложении можно просматривать 3D-постройки, разбирать их по слоям и отмечать нужные ресурсы."
+  "Gemini создаёт изменения только в отдельной ветке и PR. Слияние и публикация требуют отдельного решения владельца."
 ].join("\n");
 
 function json(data, status = 200) {
@@ -54,7 +55,34 @@ function appKeyboard() {
   };
 }
 
-async function handleMessage(message, env) {
+async function dispatchGeminiTask(task, update, env) {
+  if (!env.GITHUB_DISPATCH_TOKEN) throw new Error("GITHUB_DISPATCH_TOKEN is not configured");
+  const repository = env.GITHUB_REPOSITORY || "verycegrei-commits/-mc-builds-app.";
+  const response = await fetch(`https://api.github.com/repos/${repository}/dispatches`, {
+    method: "POST",
+    headers: {
+      "accept": "application/vnd.github+json",
+      "authorization": `Bearer ${env.GITHUB_DISPATCH_TOKEN}`,
+      "content-type": "application/json",
+      "x-github-api-version": "2022-11-28"
+    },
+    body: JSON.stringify({
+      event_type: "craftix_gemini_task",
+      client_payload: {
+        task,
+        requester_telegram_id: String(update.message.from.id),
+        update_id: String(update.update_id ?? "")
+      }
+    })
+  });
+  if (response.status !== 204) {
+    const detail = await response.text();
+    throw new Error(`GitHub dispatch failed (${response.status}): ${detail.slice(0, 300)}`);
+  }
+}
+
+async function handleMessage(update, env) {
+  const message = update?.message;
   if (!message?.chat?.id || typeof message.text !== "string") return;
   const rawCommand = message.text.trim().split(/\s+/, 1)[0];
   if (!rawCommand.startsWith("/")) return;
@@ -89,9 +117,42 @@ async function handleMessage(message, env) {
     return;
   }
 
+  if (command === "dev") {
+    const ownerId = String(env.OWNER_TELEGRAM_ID || "");
+    const senderId = String(message.from?.id ?? "");
+    if (!ownerId || senderId !== ownerId || message.chat.type !== "private") {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Команда разработчика доступна только владельцу в личном чате."
+      }, env);
+      return;
+    }
+    const task = message.text.trim().replace(/^\/dev(?:@[^\s]+)?\s*/i, "").trim();
+    if (task.length < 8) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Напиши задачу после команды. Например: /dev Проверь мобильную версию и исправь ошибки в тестах."
+      }, env);
+      return;
+    }
+    if (task.length > 4000) {
+      await telegram("sendMessage", {
+        chat_id: chatId,
+        text: "Задача слишком длинная. Ограничение — 4000 символов."
+      }, env);
+      return;
+    }
+    await dispatchGeminiTask(task, update, env);
+    await telegram("sendMessage", {
+      chat_id: chatId,
+      text: "Задача передана Gemini. Он будет работать в отдельной ветке, запустит доступные проверки и подготовит PR. В main ничего не сольётся, production не будет опубликован."
+    }, env);
+    return;
+  }
+
   await telegram("sendMessage", {
     chat_id: chatId,
-    text: `Я пока понимаю команды /start, /app и /help.\n\n${BOT_TITLE} поможет открыть каталог Minecraft Builds.`,
+    text: `Я понимаю команды /start, /app, /help и /dev.\n\n${BOT_TITLE} поможет открыть каталог Minecraft Builds.`,
     reply_markup: appKeyboard()
   }, env);
 }
@@ -122,10 +183,10 @@ export default {
     }
 
     try {
-      await handleMessage(update.message, env);
+      await handleMessage(update, env);
       return json({ ok: true });
-    } catch (error) {
-      return json({ ok: false, error: "Telegram request failed" }, 502);
+    } catch {
+      return json({ ok: false, error: "Request failed" }, 502);
     }
   }
 };
