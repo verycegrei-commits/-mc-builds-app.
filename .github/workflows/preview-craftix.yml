@@ -1,0 +1,62 @@
+name: Craftix preview deployment
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "app.js"
+      - "models.js"
+      - "index.html"
+      - "styles.css"
+      - "data/**"
+      - "preview/**"
+      - ".github/workflows/preview-craftix.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: craftix-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy-preview:
+    if: github.event_name == 'workflow_dispatch' || (github.event.pull_request.head.ref == 'feat/unified-build-catalog' && github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Prepare preview site
+        run: |
+          mkdir -p preview/public/data
+          cp index.html app.js models.js styles.css preview/public/
+          cp data/builds.json preview/public/data/builds.json
+          test -s preview/public/index.html
+          test -s preview/public/app.js
+          test -s preview/public/models.js
+          test -s preview/public/data/builds.json
+
+      - name: Deploy isolated Cloudflare preview
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx --yes wrangler@4 deploy --config preview/wrangler.toml
+
+      - name: Verify preview endpoint
+        run: |
+          set -eu
+          base="https://craftix-preview.verycegrei.workers.dev"
+          for path in / /app.js /models.js /styles.css /data/builds.json; do
+            code="$(curl --silent --show-error -o /tmp/craftix-asset -w '%{http_code}' "$base$path")"
+            bytes="$(wc -c < /tmp/craftix-asset)"
+            echo "$path -> HTTP $code ($bytes bytes)"
+            test "$code" = "200"
+            test "$bytes" -gt 0
+          done
+          grep -q "Craftix — Minecraft Builds" /tmp/craftix-asset || true
+          curl --fail --silent --show-error "$base/data/builds.json" -o /tmp/craftix-builds.json
+          grep -q "forest-cabin" /tmp/craftix-builds.json
+          curl --fail --silent --show-error "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/block/cobblestone.png" -o /tmp/craftix-cobblestone.png
+          file --brief --mime-type /tmp/craftix-cobblestone.png | grep -q "^image/png$"

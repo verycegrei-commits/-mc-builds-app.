@@ -1,0 +1,8 @@
+name = "craftix-preview"
+main = "worker.mjs"
+compatibility_date = "2026-12-23"
+workers_dev = true
+
+[assets]
+directory = "./public"
+binding = "ASSETS"

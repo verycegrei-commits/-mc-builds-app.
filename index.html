@@ -2,464 +2,103 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#181a1f" />
-  <meta name="description" content="Интерактивная 3D-демонстрация стартового дома Minecraft." />
-  <title>Minecraft 3D Постройки</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0d120e" />
+  <meta name="description" content="Craftix — каталог Minecraft-построек с интерактивными 3D-моделями, слоями и списками ресурсов." />
+  <title>Craftix — Minecraft Builds</title>
+  <link rel="stylesheet" href="./styles.css" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
-  <style>
-    :root {
-      --bg: var(--tg-theme-bg-color, #181a1f);
-      --card: var(--tg-theme-secondary-bg-color, #232730);
-      --text: var(--tg-theme-text-color, #f1f3f5);
-      --hint: var(--tg-theme-hint-color, #9aa4b2);
-      --accent: var(--tg-theme-button-color, #4ade80);
-      --accent-text: var(--tg-theme-button-text-color, #0f172a);
-    }
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      padding-bottom: 24px;
-    }
-    header {
-      padding: 14px 16px 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    header h1 { font-size: 18px; font-weight: 700; }
-    .badge {
-      font-size: 11px;
-      padding: 4px 8px;
-      border-radius: 999px;
-      background: rgba(74, 222, 128, 0.16);
-      color: var(--accent);
-      font-weight: 600;
-    }
-    #viewer {
-      width: calc(100% - 24px);
-      height: 300px;
-      margin: 0 12px;
-      border-radius: 16px;
-      overflow: hidden;
-      background: #111318;
-      border: 1px solid rgba(255,255,255,0.08);
-      position: relative;
-      touch-action: none;
-      user-select: none;
-      -webkit-user-select: none;
-    }
-    #viewer canvas { display: block; width: 100%; height: 100%; touch-action: none; user-select: none; -webkit-user-select: none; }
-    #resetView { position:absolute; z-index:2; top:10px; right:10px; border:1px solid rgba(255,255,255,.2); border-radius:9px; padding:7px 10px; background:rgba(25,29,35,.88); color:#fff; font-size:12px; }
-    .panel {
-      margin: 12px;
-      padding: 14px;
-      border-radius: 16px;
-      background: var(--card);
-    }
-    .panel-title {
-      font-size: 14px;
-      font-weight: 700;
-      margin-bottom: 10px;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-    }
-    .layer-row { display: flex; align-items: center; gap: 10px; }
-    input[type="range"] { flex: 1; accent-color: var(--accent); }
-    .hint { font-size: 12px; color: var(--hint); margin-top: 6px; line-height: 1.4; }
-    .res-item {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      padding: 9px 0;
-      border-bottom: 1px solid rgba(255,255,255,0.06);
-      font-size: 14px;
-    }
-    .res-item:last-child { border-bottom: none; }
-    .res-left { display: flex; align-items: center; gap: 10px; min-width: 0; }
-    .res-left input[type="checkbox"] {
-      width: 18px; height: 18px; flex: 0 0 auto; accent-color: var(--accent);
-    }
-    .res-done { text-decoration: line-through; opacity: 0.55; }
-    .res-count { font-size: 12px; color: var(--hint); font-weight: 600; white-space: nowrap; }
-    .error { margin: 12px; padding: 12px; color: #fecaca; background: #7f1d1d; border-radius: 12px; }
-  </style>
 </head>
 <body>
-  <header>
-    <h1>Стартовый дом 7×7</h1>
-    <span class="badge">3D Разбор</span>
-  </header>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Craftix — главная">
+        <span class="brand-mark">C</span>
+        <span>Craft<span class="brand-accent">ix</span></span>
+      </a>
+      <span class="telegram-pill" id="connection-status">MINECRAFT BUILDS</span>
+    </header>
 
-  <div id="viewer" aria-label="Интерактивная 3D-модель дома"><button id="resetView" type="button">Сбросить вид</button></div>
+    <main>
+      <section class="hero">
+        <p class="eyebrow">ТВОЯ МАСТЕРСКАЯ MINECRAFT</p>
+        <h1>Строй.<br /><span>Изучай.</span> Собирай.</h1>
+        <p class="hero-copy">Выбирай постройку, вращай 3D-модель, разбирай её по слоям и отмечай нужные блоки.</p>
+        <label class="search-wrap" aria-label="Поиск построек">
+          <span aria-hidden="true">⌕</span>
+          <input id="search-input" type="search" placeholder="Найти постройку..." autocomplete="off" />
+        </label>
+      </section>
 
-  <div class="panel">
-    <div class="panel-title">
-      <span>Разрез по слоям (Y)</span>
-      <span id="layerLabel">6 / 6</span>
-    </div>
-    <div class="layer-row">
-      <input id="layerSlider" type="range" min="1" max="6" value="6" aria-label="Высота разреза" />
-    </div>
-    <div class="hint">Крути модель пальцем. Двигай ползунок вниз, чтобы увидеть интерьер внутри.</div>
+      <section class="catalog-section" aria-labelledby="catalog-title">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">КОЛЛЕКЦИЯ CRAFTIX</p>
+            <h2 id="catalog-title">Постройки</h2>
+          </div>
+          <span class="count-label" id="build-count">Загрузка...</span>
+        </div>
+
+        <div class="category-row" id="category-row" role="group" aria-label="Категории построек">
+          <button class="chip active" type="button" data-category="all" aria-pressed="true">Все</button>
+          <button class="chip" type="button" data-category="house" aria-pressed="false">Дома</button>
+          <button class="chip" type="button" data-category="medieval" aria-pressed="false">Средневековье</button>
+          <button class="chip" type="button" data-category="modern" aria-pressed="false">Современные</button>
+        </div>
+
+        <div class="build-grid" id="build-grid" aria-live="polite"></div>
+        <p class="fine-print catalog-note">Списки материалов ориентировочные. Фактический расход зависит от выбранной отделки и версии Minecraft.</p>
+      </section>
+    </main>
   </div>
 
-  <div class="panel">
-    <div class="panel-title">
-      <span>Что нужно для постройки</span>
-      <span class="res-count" id="progressLabel">0 / 6</span>
+  <nav class="bottom-nav" aria-label="Основная навигация">
+    <button class="nav-item selected" type="button" data-view="catalog" aria-current="page">
+      <span aria-hidden="true">▦</span>Каталог
+    </button>
+    <button class="nav-item" type="button" data-view="favorites" aria-current="false">
+      <span aria-hidden="true">☆</span>Избранное
+    </button>
+  </nav>
+
+  <dialog class="build-dialog" id="build-dialog" aria-labelledby="detail-title">
+    <div class="dialog-head">
+      <div>
+        <p class="eyebrow" id="detail-tag">MINECRAFT BUILD</p>
+        <span class="dialog-brand">CRAFTIX 3D VIEWER</span>
+      </div>
+      <button class="icon-button" id="close-dialog" type="button" aria-label="Закрыть">✕</button>
     </div>
-    <div id="resourceList"></div>
-  </div>
 
-  <script>
-    (() => {
-      const tg = window.Telegram && window.Telegram.WebApp;
-      if (tg) {
-        tg.ready();
-        tg.expand();
-      }
+    <div class="dialog-content">
+      <h2 id="detail-title">Постройка</h2>
+      <p class="muted" id="detail-description"></p>
 
-      const container = document.getElementById("viewer");
-      const slider = document.getElementById("layerSlider");
-      const layerLabel = document.getElementById("layerLabel");
-      const listEl = document.getElementById("resourceList");
-      const progressEl = document.getElementById("progressLabel");
+      <div class="viewer-frame">
+        <div id="viewer" aria-label="Интерактивная 3D-модель">
+          <p class="viewer-loading">Загружаем 3D-модель...</p>
+        </div>
+        <p class="viewer-hint">Проведи пальцем, чтобы вращать · Сведи или разведи два пальца, чтобы изменить масштаб</p>
+      </div>
 
-      if (!window.THREE || !container) {
-        container.innerHTML = '<p class="error">Не удалось загрузить 3D-библиотеку. Проверь подключение к интернету и обнови страницу.</p>';
-        return;
-      }
+      <div class="layer-control">
+        <div class="layer-label">
+          <span>Разбор по слоям</span>
+          <strong id="layer-value">Все слои</strong>
+        </div>
+        <input id="layer-slider" type="range" min="1" max="9" value="9" aria-label="Показать слои постройки" />
+      </div>
 
-      const blocks = [];
-      function addBlock(x, y, z, color) { blocks.push({ x, y, z, color }); }
+      <div class="resource-head">
+        <h3>Материалы</h3>
+        <span class="res-count" id="resource-progress">0 / 0</span>
+      </div>
+      <div class="resource-list" id="resource-list"></div>
+      <button class="save-build-button" id="save-build" type="button">☆ В избранное</button>
+      <p class="fine-print">Отмеченные материалы и избранное сохраняются на этом устройстве.</p>
+    </div>
+  </dialog>
 
-      // Фундамент (y = 0)
-      for (let x = -3; x <= 3; x++) {
-        for (let z = -3; z <= 3; z++) addBlock(x, 0, z, 0x6b7280);
-      }
-
-      // Стены (y = 1..3)
-      for (let y = 1; y <= 3; y++) {
-        for (let x = -3; x <= 3; x++) {
-          for (let z = -3; z <= 3; z++) {
-            const isEdge = Math.abs(x) === 3 || Math.abs(z) === 3;
-            const isCorner = Math.abs(x) === 3 && Math.abs(z) === 3;
-            if (!isEdge) continue;
-            if (z === 3 && x === 0 && (y === 1 || y === 2)) continue;
-            if (y === 2 && (x === -2 || x === 2) && z === 3) {
-              addBlock(x, y, z, 0x93c5fd);
-              continue;
-            }
-            if (y === 2 && x === 0 && z === -3) {
-              addBlock(x, y, z, 0x93c5fd);
-              continue;
-            }
-            addBlock(x, y, z, isCorner ? 0x5c3a21 : 0xb47b44);
-          }
-        }
-      }
-
-      // Упрощённая плоская крыша (y = 4..5)
-      for (let x = -3; x <= 3; x++) {
-        for (let z = -3; z <= 3; z++) addBlock(x, 4, z, 0x7c2d12);
-      }
-      for (let x = -2; x <= 2; x++) {
-        for (let z = -2; z <= 2; z++) addBlock(x, 5, z, 0x9a3412);
-      }
-
-      const scene = new THREE.Scene();
-      scene.background = new THREE.Color(0x111318);
-      const camera = new THREE.PerspectiveCamera(45, 1, 0.1, 100);
-      camera.position.set(10, 9, 12);
-
-      let renderer;
-      try {
-        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-      } catch (error) {
-        container.innerHTML = '<p class="error">Браузер не смог запустить WebGL для 3D-просмотра.</p>';
-        return;
-      }
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-      container.appendChild(renderer.domElement);
-
-      const controls = new THREE.OrbitControls(camera, renderer.domElement);
-      controls.enableDamping = true;
-      controls.enablePan = false;
-      controls.target.set(0, 0, 0);
-      controls.maxPolarAngle = Math.PI * 0.48;
-
-      // Procedural fallback remains available until the local atlas finishes loading.
-      const textureCache = new Map();
-      function pixelTexture(kind, face = "side") {
-        const key = kind + ":" + face;
-        if (textureCache.has(key)) return textureCache.get(key);
-        const canvas = document.createElement("canvas");
-        canvas.width = canvas.height = 16;
-        const ctx = canvas.getContext("2d");
-        const pixel = (x,y,c) => { ctx.fillStyle=c; ctx.fillRect(x,y,1,1); };
-        const palettes = {
-          cobblestone:["#666a6d","#85898b","#55595c","#777c7e"],
-          oak_log:["#75451f","#9a6333","#5d351b","#b27a43"],
-          oak_planks:["#a8753e","#bd8a4e","#8f5e32","#d09a58"],
-          spruce_planks:["#54351f","#68452a","#402819","#795333"],
-          glass:["#9bd9e8","#c7f1f5","#5b9eae","#e3fbff"],
-          bed:["#b91c1c","#dc2626","#f5f5f4","#7f1d1d"],
-          chest:["#9a5b25","#b97835","#613b20","#e3ad58"],
-          workbench:["#87552d","#b27b43","#5c3924","#d0a36a"],
-          furnace:["#62666a","#777b7e","#42474b","#252a2e"]
-        };
-        const p=palettes[kind]||palettes.oak_planks;
-        ctx.fillStyle=p[0]; ctx.fillRect(0,0,16,16);
-        for(let y=0;y<16;y++) for(let x=0;x<16;x++) {
-          let c=p[(x*7+y*11+(x*y)%5)%4];
-          if(kind==="cobblestone") {
-            // Irregular stone clusters, deliberately avoiding a square tile grid.
-            const stones=[ [3,3,3,2],[10,2,4,3],[5,9,4,3],[12,11,3,3],[1,13,2,2] ];
-            c="#45494c";
-            for(const [sx,sy,rx,ry] of stones) if(((x-sx)/rx)**2+((y-sy)/ry)**2<1) c=p[(sx+sy)%3];
-            if((x*13+y*7)%29===0)c="#a0a2a2";
-          } else if(kind==="oak_log") {
-            if(face==="end"){const d=Math.hypot(x-7.5,y-7.5);c=Math.abs(d-2.5)<1||Math.abs(d-5.5)<1?"#60391f":d<2?"#d3a16a":"#a96f3c";}
-            else c=x%4===0?"#4e2d18":x%4===1?"#a36b38":"#805027";
-          } else if(kind==="oak_planks"||kind==="spruce_planks") { if(y%4===0)c="#392619"; }
-          else if(kind==="glass") c=(x===0||x===15||y===0||y===15)?"#e4fbff":((x+y)%7===0?"#d8f7fa":"#78b8c7");
-          else if(kind==="workbench"&&face==="top") c=(x%5===0||y%5===0)?"#4a2c1b":"#d2a36b";
-          else if(kind==="furnace"&&face==="front"&&x>=4&&x<=11&&y>=6&&y<=13)c="#17191b";
-          pixel(x,y,c);
-        }
-        const tex=new THREE.CanvasTexture(canvas); tex.magFilter=THREE.NearestFilter; tex.minFilter=THREE.NearestFilter; tex.generateMipmaps=false; tex.needsUpdate=true;
-        textureCache.set(key,tex); return tex;
-      }
-      // Local atlas is retained as a fallback for textures without compatible block UVs.
-      const textureLoader = new THREE.TextureLoader();
-      const atlasMaterials = [];
-      const tileByKind = {
-        cobblestone:0, oak_planks:1, spruce_planks:2, oak_log:3, oak_log_top:4,
-        glass:5, bed:6, bed_white:7, bed_frame:8, chest:9, chest_top:10,
-        chest_latch:11, craft_top:12, craft_side:13, furnace_side:14, furnace_front:15
-      };
-      function makeMaterial(kind, face="side", options={}) {
-        const key = kind === "oak_log" && face === "end" ? "oak_log_top"
-          : kind === "workbench" ? (face === "top" ? "craft_top" : "craft_side")
-          : kind === "furnace" ? (face === "front" ? "furnace_front" : "furnace_side")
-          : kind;
-        const index = tileByKind[key];
-        const glass = kind === "glass";
-        const mat = new THREE.MeshStandardMaterial({
-          map: pixelTexture(kind,face), roughness: glass ? 0.22 : 0.9,
-          metalness: 0, transparent: glass, opacity: 1,
-          alphaTest: glass ? 0.05 : 0, depthWrite: !glass, ...options
-        });
-        if (index !== undefined) atlasMaterials.push({ material: mat, index, glass });
-        return mat;
-      }
-      // The complete upstream resource pack is bundled at build time. Use its
-      // native block textures where their UV layout matches this block geometry;
-      // the original local atlas remains a safe fallback for composite furniture.
-      const packTextureByTile = {
-        0: "block/cobblestone.png",
-        1: "block/oak_planks.png",
-        2: "block/spruce_planks.png",
-        3: "block/oak_log.png",
-        4: "block/oak_log_top.png",
-        5: "block/glass.png",
-        12: "block/crafting_table_top.png",
-        13: "block/crafting_table_side.png",
-        14: "block/furnace_side.png",
-        15: "block/furnace_front.png"
-      };
-
-      const materials = {
-        cobblestone:makeMaterial("cobblestone"),
-        oakPlanks:makeMaterial("oak_planks"),
-        spruce:makeMaterial("spruce_planks"),
-        glass:makeMaterial("glass"),
-        bark:makeMaterial("oak_log","side"),
-        logEnd:makeMaterial("oak_log","end"),
-        bed:makeMaterial("bed","side"),
-        bedTop:makeMaterial("bed","top"),
-        bedWhite:makeMaterial("bed_white"),
-        bedFrame:makeMaterial("bed_frame"),
-        chest:makeMaterial("chest"),
-        chestTop:makeMaterial("chest_top"),
-        chestLatch:makeMaterial("chest_latch"),
-        workbench:[makeMaterial("workbench","side"),makeMaterial("workbench","side"),makeMaterial("workbench","top"),makeMaterial("workbench","top"),makeMaterial("workbench","front"),makeMaterial("workbench","side")],
-        furnace:[makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","side"),makeMaterial("furnace","front"),makeMaterial("furnace","side")]
-      };
-      const packTextureLoader = new THREE.TextureLoader();
-      atlasMaterials.forEach(({material,index,glass}) => {
-        const relativePath = packTextureByTile[index];
-        if (!relativePath) return;
-        packTextureLoader.load("./resource-pack/assets/minecraft/textures/" + relativePath, tex => {
-          if ("colorSpace" in tex && THREE.SRGBColorSpace) tex.colorSpace = THREE.SRGBColorSpace;
-          else tex.encoding = THREE.sRGBEncoding;
-          tex.magFilter = THREE.NearestFilter;
-          tex.minFilter = THREE.NearestFilter;
-          tex.generateMipmaps = false;
-          tex.wrapS = THREE.ClampToEdgeWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          material.map = tex;
-          material.needsUpdate = true;
-        }, undefined, error => {
-          console.warn("Resource-pack texture unavailable; keeping local fallback:", relativePath, error);
-        });
-      });
-      const geo = new THREE.BoxGeometry(0.96,0.96,0.96);
-      const house = new THREE.Group();
-      const meshes=[];
-      function materialFor(color) {
-        if(color===0x6b7280)return materials.cobblestone;
-        if(color===0x5c3a21)return [materials.bark,materials.bark,materials.logEnd,materials.logEnd,materials.bark,materials.bark];
-        if(color===0x93c5fd)return materials.glass;
-        if(color===0xb47b44)return materials.oakPlanks;
-        return materials.spruce;
-      }
-      blocks.forEach(b=>{
-        const mesh=new THREE.Mesh(geo,materialFor(b.color)); mesh.position.set(b.x,b.y,b.z); mesh.userData.layer=b.y+1; house.add(mesh); meshes.push(mesh);
-      });
-      function addFurniture(geometry, material, position, layer=2) {
-        const mesh=new THREE.Mesh(geometry,material); mesh.position.set(...position); mesh.userData.layer=layer; house.add(mesh); meshes.push(mesh); return mesh;
-      }
-      // Bed: low mattress, white pillow and four short legs.
-      const bedBase=materials.bedFrame;
-      addFurniture(new THREE.BoxGeometry(1.82,0.56,0.88),[materials.bed,materials.bed,materials.bedTop,materials.bed,materials.bed,materials.bed],[ -1.5,1.28,-2 ]);
-      addFurniture(new THREE.BoxGeometry(0.55,0.16,0.82),materials.bedWhite,[-2.08,1.62,-2]);
-      for(const x of [-2.25,-0.75]) for(const z of [-2.32,-1.68]) addFurniture(new THREE.MeshStandardMaterial({color:0x68452a}) && new THREE.BoxGeometry(0.14,0.28,0.14),bedBase,[x,1.1,z]);
-      // Chest body with lid and a small front latch facing +Z.
-      addFurniture(new THREE.BoxGeometry(.875,.68,.875),materials.chest,[2,1.34,-2]);
-      addFurniture(new THREE.BoxGeometry(.875,.19,.875),materials.chestTop,[2,1.775,-2]);
-      addFurniture(new THREE.BoxGeometry(.16,.22,.07),materials.chestLatch,[2,1.48,-1.53]);
-      // Crafting table and furnace use distinct top/side/front face materials.
-      addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.workbench,[1,1.48,-2]);
-      addFurniture(new THREE.BoxGeometry(.96,.96,.96),materials.furnace,[2,1.48,-1]);
-      const houseBounds=new THREE.Box3().setFromObject(house);
-      const houseCenter=houseBounds.getCenter(new THREE.Vector3());
-      house.position.sub(houseCenter);
-      scene.add(house);
-
-      // Fit the complete build into the available viewport, including on narrow phones.
-      function fitCameraToObject(object, offset = 1.3) {
-        const bounds = new THREE.Box3().setFromObject(house);
-        const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-        const center = sphere.center;
-        const verticalFov = THREE.MathUtils.degToRad(camera.fov * 0.5);
-        const horizontalFov = Math.atan(Math.tan(verticalFov) * Math.max(camera.aspect, 0.01));
-        const limitingFov = Math.max(Math.min(verticalFov, horizontalFov), 0.01);
-        const distance = (sphere.radius / Math.sin(limitingFov)) * offset;
-
-        // The entrance facade is on z = +3: start facing it directly.
-        const direction = new THREE.Vector3(0.0, 0.42, 1.0).normalize();
-
-        controls.target.set(0, 0, 0);
-        camera.position.copy(center).add(direction.multiplyScalar(distance));
-        controls.minDistance = Math.max(sphere.radius * 0.8, 1.5);
-        controls.maxDistance = Math.max(sphere.radius * 4.5, distance * 2);
-        camera.near = Math.max(sphere.radius / 100, 0.01);
-        camera.far = Math.max(distance + sphere.radius * 20, 100);
-        camera.updateProjectionMatrix();
-        controls.update();
-      }
-
-      scene.add(new THREE.AmbientLight(0xffffff, 0.72));
-      const dir = new THREE.DirectionalLight(0xffffff, 0.65);
-      dir.position.set(8, 14, 10);
-      scene.add(dir);
-
-      function resizeRenderer() {
-        const width = Math.max(container.clientWidth, 1);
-        const height = Math.max(container.clientHeight, 1);
-        camera.aspect = width / height;
-        camera.updateProjectionMatrix();
-        renderer.setSize(width, height, false);
-        fitCameraToObject(house);
-      }
-      function resetView() { fitCameraToObject(house); }
-      document.getElementById("resetView").addEventListener("click", resetView);
-      resizeRenderer();
-      window.addEventListener("resize", resizeRenderer);
-
-      function updateLayers() {
-        const maxLayer = Number(slider.value);
-        layerLabel.textContent = `${maxLayer} / 6`;
-        meshes.forEach(mesh => { mesh.visible = mesh.userData.layer <= maxLayer; });
-      }
-      slider.addEventListener("input", updateLayers);
-      updateLayers();
-
-      let animationId;
-      function animate() {
-        animationId = requestAnimationFrame(animate);
-        controls.update();
-        renderer.render(scene, camera);
-      }
-      animate();
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) {
-          cancelAnimationFrame(animationId);
-        } else {
-          animate();
-        }
-      });
-
-      const resources = [
-        { id: "stone", name: "Булыжник (фундамент)", qty: "49 шт." },
-        { id: "oak_log", name: "Дубовое бревно (углы)", qty: "12 шт." },
-        { id: "oak_planks", name: "Дубовые доски (стены)", qty: "47 шт." },
-        { id: "spruce", name: "Еловые ступеньки/доски (крыша)", qty: "74 шт." },
-        { id: "glass", name: "Стеклянные панели", qty: "3 шт." },
-        { id: "interior", name: "Кровать, сундук, верстак, печь", qty: "по 1 шт." }
-      ];
-
-      let saved = {};
-      try {
-        saved = JSON.parse(localStorage.getItem("mc_res_demo") || "{}") || {};
-      } catch (error) {
-        saved = {};
-      }
-
-      function renderResources() {
-        listEl.replaceChildren();
-        let done = 0;
-        resources.forEach(resource => {
-          const checked = Boolean(saved[resource.id]);
-          if (checked) done++;
-          const row = document.createElement("label");
-          row.className = "res-item";
-          const left = document.createElement("span");
-          left.className = "res-left";
-          const checkbox = document.createElement("input");
-          checkbox.type = "checkbox";
-          checkbox.checked = checked;
-          const name = document.createElement("span");
-          name.textContent = resource.name;
-          if (checked) name.className = "res-done";
-          const qty = document.createElement("span");
-          qty.className = "res-count";
-          qty.textContent = resource.qty;
-          checkbox.addEventListener("change", () => {
-            saved[resource.id] = checkbox.checked;
-            try {
-              localStorage.setItem("mc_res_demo", JSON.stringify(saved));
-            } catch (error) {
-              // The checklist remains usable for the current session.
-            }
-            renderResources();
-          });
-          left.append(checkbox, name);
-          row.append(left, qty);
-          listEl.appendChild(row);
-        });
-        progressEl.textContent = `${done} / ${resources.length}`;
-      }
-      renderResources();
-    })();
-  </script>
+  <script type="module" src="./app.js"></script>
 </body>
 </html>

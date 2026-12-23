@@ -1,164 +1,542 @@
 import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
+import { createBuildBlocks } from "./models.js";
 
-const $ = (id) => document.getElementById(id);
-const tg = window.Telegram?.WebApp;
-if (tg) {
-  tg.ready();
-  tg.expand();
-  $("connection-status").textContent = "TELEGRAM APP";
-  document.documentElement.style.setProperty("--bg", tg.themeParams?.bg_color || "#0d120e");
-}
+const byId = (id) => document.getElementById(id);
+const telegram = window.Telegram?.WebApp;
+const catalogGrid = byId("build-grid");
+const catalogCount = byId("build-count");
+const searchInput = byId("search-input");
+const categoryRow = byId("category-row");
+const dialog = byId("build-dialog");
+const viewerHost = byId("viewer");
+const slider = byId("layer-slider");
+const layerValue = byId("layer-value");
+const resourceList = byId("resource-list");
+const favoriteButton = byId("save-build");
+const closeButton = byId("close-dialog");
 
 let builds = [];
 let activeCategory = "all";
+let activeView = "catalog";
 let activeBuild = null;
-let scene, camera, renderer, modelGroup, animationId;
-const saved = new Set();
+let scene = null;
+let camera = null;
+let renderer = null;
+let modelMeshes = [];
+let resizeObserver = null;
+let pointerPositions = new Map();
+let yaw = 0.72;
+let pitch = 0.48;
+let cameraDistance = 18;
+let cameraTarget = new THREE.Vector3(0, 2, 0);
+let lastPinchDistance = 0;
+let sharedBlockGeometry = null;
 
-const grid = $("build-grid");
-const dialog = $("build-dialog");
+const MATERIALS = {
+  cobblestone: { path: "block/cobblestone.png", color: 0x777b7a },
+  stone_bricks: { path: "block/stone_bricks.png", color: 0x858783 },
+  oak_log: { path: "block/oak_log.png", color: 0x8c5c32 },
+  oak_planks: { path: "block/oak_planks.png", color: 0xb07c45 },
+  spruce_planks: { path: "block/spruce_planks.png", color: 0x715039 },
+  glass: { path: "block/glass.png", color: 0x9bd9e8, transparent: true },
+  red_wool: { path: "block/red_wool.png", color: 0xb83c36 },
+  white_concrete: { path: "block/white_concrete.png", color: 0xd8d8d1 },
+  quartz: { path: "block/quartz_block_side.png", color: 0xe6e1d7 },
+  dark_oak_planks: { path: "block/dark_oak_planks.png", color: 0x543b2b },
+  crafting_table: { path: "block/crafting_table_side.png", color: 0x96643a },
+  furnace: { path: "block/furnace_front.png", color: 0x686b6b },
+  chest: { path: "block/oak_planks.png", color: 0x9b682f }
+};
 
-async function loadCatalog() {
+const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
+const materialInstances = new Map();
+
+function safeStorageGet(key, fallback) {
   try {
-    const response = await fetch("./data/builds.json");
-    if (!response.ok) throw new Error("Catalog request failed");
-    builds = await response.json();
-    renderCatalog();
-  } catch (error) {
-    grid.innerHTML = '<p class="muted">Не удалось загрузить каталог. Проверьте builds.json.</p>';
-    console.error(error);
+    const value = localStorage.getItem(key);
+    return value ? JSON.parse(value) : fallback;
+  } catch {
+    return fallback;
   }
 }
 
+function safeStorageSet(key, value) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Keep the current session usable when storage is disabled.
+  }
+}
+
+let favorites = new Set(safeStorageGet("craftix:favorites", []));
+let checklistState = safeStorageGet("craftix:checklists", {});
+
+function createFallbackTexture(color) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 16;
+  const context = canvas.getContext("2d");
+  const base = "#" + color.toString(16).padStart(6, "0");
+  context.fillStyle = base;
+  context.fillRect(0, 0, 16, 16);
+  for (let y = 0; y < 16; y++) {
+    for (let x = 0; x < 16; x++) {
+      const variation = ((x * 7 + y * 11 + (x * y) % 5) % 9) - 4;
+      const shade = Math.max(0, Math.min(255, 128 + variation * 4));
+      if ((x + y) % 3 === 0) {
+        context.fillStyle = "rgba(" + shade + "," + shade + "," + shade + ",0.12)";
+        context.fillRect(x, y, 1, 1);
+      }
+    }
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.magFilter = THREE.NearestFilter;
+  texture.minFilter = THREE.NearestFilter;
+  texture.generateMipmaps = false;
+  return texture;
+}
+
+function renderScene() {
+  if (renderer && scene && camera) renderer.render(scene, camera);
+}
+
+function getMaterial(name) {
+  if (materialInstances.has(name)) return materialInstances.get(name);
+  const definition = MATERIALS[name];
+  if (!definition) throw new Error("Unknown material: " + name);
+  const material = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    map: createFallbackTexture(definition.color),
+    roughness: definition.transparent ? 0.24 : 0.92,
+    transparent: Boolean(definition.transparent),
+    opacity: definition.transparent ? 0.78 : 1,
+    depthWrite: !definition.transparent
+  });
+  materialInstances.set(name, material);
+
+  new THREE.TextureLoader().load(
+    TEXTURE_ROOT + definition.path,
+    (texture) => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.magFilter = THREE.NearestFilter;
+      texture.minFilter = THREE.NearestFilter;
+      texture.generateMipmaps = false;
+      material.map?.dispose();
+      material.map = texture;
+      material.needsUpdate = true;
+      renderScene();
+    },
+    undefined,
+    () => {
+      // The procedural pixel texture stays active when a pack texture is unavailable.
+    }
+  );
+  return material;
+}
+
 function renderCatalog() {
-  const query = $("search-input").value.trim().toLowerCase();
-  const filtered = builds.filter((b) => {
-    const categoryMatch = activeCategory === "all" || b.category === activeCategory;
-    const queryMatch = (b.title + " " + b.description).toLowerCase().includes(query);
-    return categoryMatch && queryMatch;
+  const query = searchInput.value.trim().toLocaleLowerCase("ru");
+  const visible = builds.filter((build) => {
+    const categoryMatches = activeCategory === "all" || build.category === activeCategory;
+    const favoriteMatches = activeView !== "favorites" || favorites.has(build.id);
+    const queryMatches = (build.title + " " + build.description + " " + build.tag)
+      .toLocaleLowerCase("ru").includes(query);
+    return categoryMatches && favoriteMatches && queryMatches;
   });
-  $("build-count").textContent = filtered.length + " построек";
-  grid.innerHTML = filtered.length ? filtered.map((b) => `
-    <article class="build-card" data-id="${b.id}" tabindex="0" role="button" aria-label="Открыть ${escapeHtml(b.title)}">
-      <div class="build-art" style="--art1:${b.colors[0]};--art2:${b.colors[1]}">
-        <span class="build-tag">${escapeHtml(b.tag)}</span><span class="build-emoji">${b.emoji}</span>
-      </div>
-      <div class="card-info"><h3>${escapeHtml(b.title)}</h3><div class="card-meta"><span>${b.dimensions}</span><span>▦ ${b.levels} сл.</span></div></div>
-    </article>`).join("") : '<p class="muted">Ничего не найдено. Попробуй другой запрос.</p>';
-  grid.querySelectorAll(".build-card").forEach((card) => {
-    const open = () => openBuild(card.dataset.id);
-    card.addEventListener("click", open);
-    card.addEventListener("keydown", (event) => { if (event.key === "Enter" || event.key === " ") open(); });
+
+  catalogCount.textContent = visible.length + (visible.length === 1 ? " постройка" : " построек");
+  catalogGrid.replaceChildren();
+
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "catalog-empty";
+    empty.textContent = activeView === "favorites"
+      ? "Пока нет избранных построек. Нажми на звёздочку в карточке."
+      : "Ничего не найдено. Измени запрос или категорию.";
+    catalogGrid.appendChild(empty);
+    return;
+  }
+
+  for (const build of visible) {
+    const card = document.createElement("article");
+    card.className = "build-card";
+    card.tabIndex = 0;
+    card.setAttribute("role", "button");
+    card.setAttribute("aria-label", "Открыть " + build.title);
+
+    const art = document.createElement("div");
+    art.className = "build-art";
+    art.style.setProperty("--art1", build.colors[0]);
+    art.style.setProperty("--art2", build.colors[1]);
+
+    const tag = document.createElement("span");
+    tag.className = "build-tag";
+    tag.textContent = build.tag;
+    const emoji = document.createElement("span");
+    emoji.className = "build-emoji";
+    emoji.textContent = build.emoji;
+    art.append(tag, emoji);
+
+    const info = document.createElement("div");
+    info.className = "card-info";
+    const title = document.createElement("h3");
+    title.textContent = build.title;
+    const meta = document.createElement("div");
+    meta.className = "card-meta";
+    const dimensions = document.createElement("span");
+    dimensions.textContent = build.dimensions;
+    const levels = document.createElement("span");
+    levels.textContent = "▦ " + build.levels + " сл.";
+    meta.append(dimensions, levels);
+    info.append(title, meta);
+
+    const favorite = document.createElement("button");
+    favorite.className = "card-favorite";
+    favorite.type = "button";
+    favorite.textContent = favorites.has(build.id) ? "★" : "☆";
+    favorite.setAttribute("aria-label", favorites.has(build.id) ? "Убрать из избранного" : "В избранное");
+    favorite.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleFavorite(build.id);
+      renderCatalog();
+    });
+    favorite.addEventListener("keydown", (event) => event.stopPropagation());
+
+    card.append(art, info, favorite);
+    card.addEventListener("click", () => openBuild(build));
+    card.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        openBuild(build);
+      }
+    });
+    catalogGrid.appendChild(card);
+  }
+}
+
+function toggleFavorite(id) {
+  if (favorites.has(id)) favorites.delete(id);
+  else favorites.add(id);
+  safeStorageSet("craftix:favorites", Array.from(favorites));
+  telegram?.HapticFeedback?.impactOccurred("light");
+}
+
+function updateNavigation() {
+  document.querySelectorAll("[data-view]").forEach((button) => {
+    const selected = button.dataset.view === activeView;
+    button.classList.toggle("selected", selected);
+    button.setAttribute("aria-current", selected ? "page" : "false");
   });
 }
 
-function escapeHtml(value) {
-  return String(value).replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+function updateLayerVisibility() {
+  const selectedLayer = Number(slider.value);
+  for (const mesh of modelMeshes) mesh.visible = mesh.userData.layer <= selectedLayer;
+  layerValue.textContent = selectedLayer >= Number(slider.max)
+    ? "Все слои"
+    : "До слоя " + selectedLayer;
+  renderScene();
 }
 
-$("category-row").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-category]");
-  if (!button) return;
-  activeCategory = button.dataset.category;
-  $("category-row").querySelectorAll(".chip").forEach((chip) => chip.classList.toggle("active", chip === button));
-  renderCatalog();
-});
-$("search-input").addEventListener("input", renderCatalog);
-$("close-dialog").addEventListener("click", closeBuild);
-dialog.addEventListener("click", (event) => { if (event.target === dialog) closeBuild(); });
-$("layer-slider").addEventListener("input", (event) => {
-  const layer = Number(event.target.value);
-  $("layer-value").textContent = layer >= Number(event.target.max) ? "Все слои" : "До слоя " + layer;
-  if (modelGroup) modelGroup.children.forEach((mesh) => { mesh.visible = mesh.userData.layer <= layer; });
-});
-$("save-build").addEventListener("click", () => {
-  if (!activeBuild) return;
-  if (saved.has(activeBuild.id)) saved.delete(activeBuild.id); else saved.add(activeBuild.id);
-  $("save-build").textContent = saved.has(activeBuild.id) ? "♥" : "♡";
-  tg?.HapticFeedback?.impactOccurred("light");
-});
+function renderResourceList(build) {
+  resourceList.replaceChildren();
+  const state = checklistState[build.id] || {};
 
-function openBuild(id) {
-  activeBuild = builds.find((b) => b.id === id);
-  if (!activeBuild) return;
-  $("detail-title").textContent = activeBuild.title;
-  $("detail-description").textContent = activeBuild.description;
-  $("layer-slider").max = activeBuild.levels;
-  $("layer-slider").value = activeBuild.levels;
-  $("layer-value").textContent = "Все слои";
-  $("save-build").textContent = saved.has(id) ? "♥" : "♡";
-  $("resource-list").innerHTML = activeBuild.resources.map((r) => `<div class="resource-item"><span>${escapeHtml(r.name)}</span><strong>${r.count}</strong></div>`).join("");
+  for (const resource of build.resources) {
+    const label = document.createElement("label");
+    label.className = "resource-item";
+    const left = document.createElement("span");
+    left.className = "resource-left";
+    const checkbox = document.createElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(state[resource.name]);
+    const name = document.createElement("span");
+    name.textContent = resource.name;
+    name.className = checkbox.checked ? "resource-done" : "";
+    const count = document.createElement("strong");
+    count.textContent = resource.count;
+    checkbox.addEventListener("change", () => {
+      const next = checklistState[build.id] || {};
+      next[resource.name] = checkbox.checked;
+      checklistState[build.id] = next;
+      safeStorageSet("craftix:checklists", checklistState);
+      name.classList.toggle("resource-done", checkbox.checked);
+      updateResourceProgress(build);
+    });
+    left.append(checkbox, name);
+    label.append(left, count);
+    resourceList.appendChild(label);
+  }
+  updateResourceProgress(build);
+}
+
+function updateResourceProgress(build) {
+  const state = checklistState[build.id] || {};
+  const completed = build.resources.filter((resource) => state[resource.name]).length;
+  byId("resource-progress").textContent = completed + " / " + build.resources.length;
+}
+
+function openBuild(build) {
+  activeBuild = build;
+  byId("detail-title").textContent = build.title;
+  byId("detail-description").textContent = build.description;
+  byId("detail-tag").textContent = build.tag;
+  favoriteButton.textContent = favorites.has(build.id) ? "★ В избранном" : "☆ В избранное";
+  renderResourceList(build);
+
+  slider.max = String(build.levels);
+  slider.value = String(build.levels);
+  layerValue.textContent = "Все слои";
+
   dialog.showModal();
-  requestAnimationFrame(() => createViewer(activeBuild));
-  tg?.HapticFeedback?.impactOccurred("soft");
+  createViewer(build);
+  telegram?.HapticFeedback?.impactOccurred("soft");
+}
+
+function disposeViewer() {
+  if (resizeObserver) {
+    resizeObserver.disconnect();
+    resizeObserver = null;
+  }
+  pointerPositions.clear();
+  modelMeshes = [];
+  if (scene) {
+    scene.traverse((object) => {
+      if (object.geometry && object.geometry !== sharedBlockGeometry) object.geometry.dispose();
+    });
+    scene = null;
+  }
+  sharedBlockGeometry?.dispose();
+  sharedBlockGeometry = null;
+  renderer?.dispose();
+  renderer = null;
+  camera = null;
+  viewerHost.replaceChildren();
+}
+
+function fitCamera() {
+  if (!scene || !camera || !renderer) return;
+  const model = scene.getObjectByName("build-model");
+  if (!model) return;
+  const bounds = new THREE.Box3().setFromObject(model);
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+  cameraTarget.copy(sphere.center);
+  const vertical = THREE.MathUtils.degToRad(camera.fov);
+  const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
+  const limiting = Math.max(Math.min(vertical, horizontal), 0.1);
+  cameraDistance = Math.max((sphere.radius / Math.sin(limiting)) * 1.28, 8);
+  updateCamera();
+}
+
+function updateCamera() {
+  if (!camera || !renderer) return;
+  const horizontal = Math.cos(pitch) * cameraDistance;
+  camera.position.set(
+    cameraTarget.x + Math.sin(yaw) * horizontal,
+    cameraTarget.y + Math.sin(pitch) * cameraDistance,
+    cameraTarget.z + Math.cos(yaw) * horizontal
+  );
+  camera.lookAt(cameraTarget);
+  renderScene();
+}
+
+function createViewer(build) {
+  disposeViewer();
+  try {
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x111912);
+    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 2.0));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
+    keyLight.position.set(8, 14, 10);
+    scene.add(keyLight);
+
+    const width = Math.max(viewerHost.clientWidth, 1);
+    const height = Math.max(viewerHost.clientHeight, 1);
+    camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 300);
+    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.domElement.setAttribute("aria-label", "Интерактивная 3D-модель " + build.title);
+    viewerHost.appendChild(renderer.domElement);
+
+    const blocks = createBuildBlocks(build.id);
+    const model = new THREE.Group();
+    model.name = "build-model";
+    sharedBlockGeometry = new THREE.BoxGeometry(0.98, 0.98, 0.98);
+
+    const minX = Math.min(...blocks.map((block) => block.x));
+    const maxX = Math.max(...blocks.map((block) => block.x));
+    const minZ = Math.min(...blocks.map((block) => block.z));
+    const maxZ = Math.max(...blocks.map((block) => block.z));
+    model.position.set(-(minX + maxX) / 2, 0, -(minZ + maxZ) / 2);
+
+    const grouped = new Map();
+    for (const block of blocks) {
+      const key = block.layer + "|" + block.material;
+      if (!grouped.has(key)) grouped.set(key, []);
+      grouped.get(key).push(block);
+    }
+
+    const dummy = new THREE.Object3D();
+    for (const [key, items] of grouped) {
+      const parts = key.split("|");
+      const layer = Number(parts[0]);
+      const materialName = parts[1];
+      const instanced = new THREE.InstancedMesh(sharedBlockGeometry, getMaterial(materialName), items.length);
+      instanced.userData.layer = layer;
+      items.forEach((block, index) => {
+        dummy.position.set(block.x, block.y + 0.5, block.z);
+        dummy.updateMatrix();
+        instanced.setMatrixAt(index, dummy.matrix);
+      });
+      instanced.instanceMatrix.needsUpdate = true;
+      model.add(instanced);
+      modelMeshes.push(instanced);
+    }
+    scene.add(model);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(40, 40),
+      new THREE.MeshStandardMaterial({ color: 0x26372a, roughness: 1 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.y = -0.56;
+    scene.add(ground);
+
+    yaw = 0.72;
+    pitch = 0.48;
+    fitCamera();
+
+    const canvas = renderer.domElement;
+    canvas.style.touchAction = "none";
+    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
+    canvas.addEventListener("pointerdown", (event) => {
+      canvas.setPointerCapture(event.pointerId);
+      pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      if (pointerPositions.size === 2) {
+        const points = Array.from(pointerPositions.values());
+        lastPinchDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+      }
+    });
+    canvas.addEventListener("pointermove", (event) => {
+      const previous = pointerPositions.get(event.pointerId);
+      if (!previous) return;
+      const dx = event.clientX - previous.x;
+      const dy = event.clientY - previous.y;
+      pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
+
+      if (pointerPositions.size >= 2) {
+        const points = Array.from(pointerPositions.values());
+        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
+        if (lastPinchDistance > 0 && distance > 0) {
+          cameraDistance *= lastPinchDistance / distance;
+          cameraDistance = THREE.MathUtils.clamp(cameraDistance, 5, 80);
+        }
+        lastPinchDistance = distance;
+      } else {
+        yaw -= dx * 0.008;
+        pitch = THREE.MathUtils.clamp(pitch + dy * 0.006, 0.12, 1.22);
+      }
+      updateCamera();
+    });
+    const releasePointer = (event) => {
+      pointerPositions.delete(event.pointerId);
+      lastPinchDistance = 0;
+    };
+    canvas.addEventListener("pointerup", releasePointer);
+    canvas.addEventListener("pointercancel", releasePointer);
+    canvas.addEventListener("wheel", (event) => {
+      event.preventDefault();
+      cameraDistance = THREE.MathUtils.clamp(cameraDistance * (event.deltaY > 0 ? 1.08 : 0.92), 5, 80);
+      updateCamera();
+    }, { passive: false });
+
+    resizeObserver = new ResizeObserver(() => {
+      if (!renderer || !camera) return;
+      const nextWidth = Math.max(viewerHost.clientWidth, 1);
+      const nextHeight = Math.max(viewerHost.clientHeight, 1);
+      camera.aspect = nextWidth / nextHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(nextWidth, nextHeight);
+      fitCamera();
+    });
+    resizeObserver.observe(viewerHost);
+    updateLayerVisibility();
+  } catch (error) {
+    console.error("Could not create the 3D viewer:", error);
+    viewerHost.innerHTML = '<p class="viewer-error">Не удалось открыть 3D-модель. Попробуй закрыть и открыть постройку ещё раз.</p>';
+  }
 }
 
 function closeBuild() {
   dialog.close();
-  if (animationId) cancelAnimationFrame(animationId);
-  if (renderer) { renderer.dispose(); renderer.domElement.remove(); renderer = null; }
-  scene = camera = modelGroup = null;
+  disposeViewer();
+  activeBuild = null;
 }
 
-function createViewer(build) {
-  const host = $("viewer");
-  if (renderer) { renderer.dispose(); renderer.domElement.remove(); }
-  scene = new THREE.Scene();
-  camera = new THREE.PerspectiveCamera(38, host.clientWidth / host.clientHeight, 0.1, 100);
-  camera.position.set(9, 8, 11);
-  renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(host.clientWidth, host.clientHeight);
-  renderer.shadowMap.enabled = true;
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  host.appendChild(renderer.domElement);
-  scene.add(new THREE.HemisphereLight(0xe7ffdc, 0x263626, 2.1));
-  const sun = new THREE.DirectionalLight(0xffffff, 2.4);
-  sun.position.set(7, 12, 8);
-  scene.add(sun);
-  modelGroup = new THREE.Group();
-  scene.add(modelGroup);
-  addDemoStructure(build);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(20,20), new THREE.MeshStandardMaterial({color:0x26352a,roughness:1}));
-  ground.rotation.x = -Math.PI / 2; ground.position.y = -0.55; scene.add(ground);
-  let dragging = false, lastX = 0, lastY = 0;
-  renderer.domElement.addEventListener("pointerdown", (e) => { dragging = true; lastX = e.clientX; lastY = e.clientY; renderer.domElement.setPointerCapture(e.pointerId); });
-  renderer.domElement.addEventListener("pointerup", () => dragging = false);
-  renderer.domElement.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
-    modelGroup.rotation.y += (e.clientX-lastX)*0.009;
-    modelGroup.rotation.x = Math.max(-0.5,Math.min(0.5,modelGroup.rotation.x+(e.clientY-lastY)*0.005));
-    lastX=e.clientX; lastY=e.clientY;
+categoryRow.addEventListener("click", (event) => {
+  const button = event.target.closest("[data-category]");
+  if (!button) return;
+  activeCategory = button.dataset.category;
+  categoryRow.querySelectorAll("[data-category]").forEach((chip) => {
+    chip.classList.toggle("active", chip === button);
+    chip.setAttribute("aria-pressed", chip === button ? "true" : "false");
   });
-  const resize = () => {
-    if (!renderer || !host.clientWidth) return;
-    camera.aspect = host.clientWidth / host.clientHeight; camera.updateProjectionMatrix();
-    renderer.setSize(host.clientWidth, host.clientHeight);
-  };
-  const observer = new ResizeObserver(resize); observer.observe(host);
-  const render = () => { if (!renderer) { observer.disconnect(); return; } animationId=requestAnimationFrame(render); modelGroup.rotation.y += 0.0018; renderer.render(scene,camera); };
-  render();
-}
+  renderCatalog();
+});
 
-function addDemoStructure(build) {
-  const cube = new THREE.BoxGeometry(1,1,1);
-  const mats = {
-    wood:new THREE.MeshStandardMaterial({color:0x8b5a35}),
-    stone:new THREE.MeshStandardMaterial({color:0x777d78}),
-    roof:new THREE.MeshStandardMaterial({color:0x694b38}),
-    glass:new THREE.MeshStandardMaterial({color:0x8ccbd0,transparent:true,opacity:.65}),
-    leaf:new THREE.MeshStandardMaterial({color:0x416d38})
-  };
-  const add = (x,y,z,mat,layer) => { const m=new THREE.Mesh(cube,mats[mat]||mats.wood); m.position.set(x,y,z); m.userData.layer=layer; modelGroup.add(m); };
-  const size = build.shape === "tower" ? 3 : 4;
-  for(let x=-size;x<=size;x++) for(let z=-size;z<=size;z++) add(x,0,z,"stone",1);
-  for(let y=1;y<=3;y++) {
-    for(let x=-size;x<=size;x++) { add(x,y,-size,"wood",y+1); add(x,y,size,"wood",y+1); }
-    for(let z=-size+1;z<size;z++) { add(-size,y,z,"wood",y+1); add(size,y,z,"wood",y+1); }
+searchInput.addEventListener("input", renderCatalog);
+slider.addEventListener("input", updateLayerVisibility);
+closeButton.addEventListener("click", closeBuild);
+dialog.addEventListener("click", (event) => {
+  if (event.target === dialog) closeBuild();
+});
+favoriteButton.addEventListener("click", () => {
+  if (!activeBuild) return;
+  toggleFavorite(activeBuild.id);
+  favoriteButton.textContent = favorites.has(activeBuild.id) ? "★ В избранном" : "☆ В избранное";
+  renderCatalog();
+});
+
+document.querySelectorAll("[data-view]").forEach((button) => {
+  button.addEventListener("click", () => {
+    activeView = button.dataset.view;
+    updateNavigation();
+    renderCatalog();
+    document.querySelector(".catalog-section").scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+});
+
+async function loadCatalog() {
+  try {
+    const response = await fetch("./data/builds.json", { cache: "no-cache" });
+    if (!response.ok) throw new Error("Catalog request failed: " + response.status);
+    const catalog = await response.json();
+    if (!Array.isArray(catalog) || catalog.length === 0) throw new Error("Catalog is empty");
+    for (const build of catalog) {
+      if (!build.id || !build.title || !Array.isArray(build.resources)) {
+        throw new Error("Invalid build catalog entry");
+      }
+      createBuildBlocks(build.id);
+    }
+    builds = catalog;
+    updateNavigation();
+    renderCatalog();
+  } catch (error) {
+    console.error("Could not load Craftix catalog:", error);
+    catalogGrid.innerHTML = '<p class="catalog-empty">Не удалось загрузить каталог. Обнови приложение и попробуй снова.</p>';
+    catalogCount.textContent = "Ошибка загрузки";
   }
-  for(let x=-size+1;x<size;x++) for(let z=-size+1;z<size;z++) add(x,4,z,"roof",5);
-  if(build.shape==="tower") for(let y=5;y<8;y++) for(let x=-1;x<=1;x++) for(let z=-1;z<=1;z++) if(Math.abs(x)===1||Math.abs(z)===1) add(x,y,z,"stone",Math.min(y,5));
-  modelGroup.position.y=-0.2;
 }
 
+if (telegram) {
+  telegram.ready();
+  telegram.expand();
+  if (telegram.themeParams?.bg_color) {
+    document.documentElement.style.setProperty("--bg", telegram.themeParams.bg_color);
+  }
+}
+
+// Keep catalog data relative; texture assets are shared from the published Pages resource pack.
 loadCatalog();
