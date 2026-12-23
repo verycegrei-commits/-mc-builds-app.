@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "scripts/prepare-resource-pack.sh"
+      - "app.js"
+      - "models.js"
       - "licenses/**"
       - ".github/workflows/resource-pack-check.yml"
   workflow_dispatch:
@@ -37,11 +39,20 @@ jobs:
             block/crafting_table_top.png \
             block/crafting_table_side.png \
             block/furnace_side.png \
-            block/furnace_front.png; do
+            block/furnace_front.png \
+            block/white_concrete.png \
+            block/quartz_block_side.png \
+            block/quartz_block_top.png \
+            block/quartz_block_bottom.png \
+            block/oak_door_bottom.png \
+            block/oak_door_top.png \
+            block/lantern.png \
+            block/ladder.png; do
             if [ -f "resource-pack/assets/minecraft/textures/$texture" ]; then
               echo "FOUND $texture"
             else
-              echo "MISSING $texture"
+              echo "::error::Required model texture is missing: $texture"
+              exit 1
             fi
           done
           du -sh resource-pack
