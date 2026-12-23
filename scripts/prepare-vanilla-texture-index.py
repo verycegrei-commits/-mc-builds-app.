@@ -11,9 +11,9 @@ import json
 import urllib.request
 from pathlib import Path
 
-VERSION = "26.4.1"
+VERSION = "26.4"
 MANIFEST_URL = "https://piston-meta.mojang.com/mc/game/version_manifest_v2.json"
-TEXTURE_BASE = f"https://assets.mcasset.cloud/{VERSION}/assets/minecraft/textures/"
+TEXTURE_BASE = f"https://raw.githubusercontent.com/InventivetalentDev/minecraft-assets/{VERSION}/assets/minecraft/textures/"
 OUTPUT = Path("vanilla-textures.json")
 
 REQUIRED = {
