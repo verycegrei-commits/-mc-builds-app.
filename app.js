@@ -55,11 +55,29 @@ const MATERIALS = {
   chest: { faces: ["block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png", "block/oak_planks.png"], color: 0x9b682f }
 };
 
-const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
 const materialInstances = new Map();
 const textureCache = new Map();
 const textureFailures = new Set();
 const textureLoader = new THREE.TextureLoader();
+textureLoader.setCrossOrigin("anonymous");
+
+let vanillaTextureIndex = null;
+const vanillaTextureIndexPromise = fetch("./vanilla-textures.json", { cache: "force-cache" })
+  .then((response) => {
+    if (!response.ok) throw new Error("Vanilla texture index HTTP " + response.status);
+    return response.json();
+  })
+  .then((index) => {
+    if (index.version !== "26.4.1" || !index.textures) throw new Error("Unexpected vanilla texture index");
+    vanillaTextureIndex = index;
+    return index;
+  })
+  .catch((error) => {
+    console.error("Could not load official vanilla texture index:", error);
+    textureFailures.add("vanilla-textures.json");
+    updateTextureStatus();
+    throw error;
+  });
 
 function safeStorageGet(key, fallback) {
   try {
@@ -82,22 +100,12 @@ let favorites = new Set(safeStorageGet("craftix:favorites", []));
 let checklistState = safeStorageGet("craftix:checklists", {});
 
 function createFallbackTexture(color) {
+  // Flat neutral placeholder only; never synthesize fake pixel-art textures.
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 16;
   const context = canvas.getContext("2d");
-  const base = "#" + color.toString(16).padStart(6, "0");
-  context.fillStyle = base;
+  context.fillStyle = "#" + color.toString(16).padStart(6, "0");
   context.fillRect(0, 0, 16, 16);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const variation = ((x * 7 + y * 11 + (x * y) % 5) % 9) - 4;
-      const shade = Math.max(0, Math.min(255, 128 + variation * 4));
-      if ((x + y) % 3 === 0) {
-        context.fillStyle = "rgba(" + shade + "," + shade + "," + shade + ",0.12)";
-        context.fillRect(x, y, 1, 1);
-      }
-    }
-  }
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   texture.magFilter = THREE.NearestFilter;
@@ -114,25 +122,34 @@ function textureFor(path, color) {
   if (textureCache.has(path)) return textureCache.get(path);
   const texture = createFallbackTexture(color);
   textureCache.set(path, texture);
-  textureLoader.load(
-    TEXTURE_ROOT + path,
-    (loaded) => {
-      texture.image = loaded.image;
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      texture.needsUpdate = true;
-      loaded.dispose();
-      renderScene();
-    },
-    undefined,
-    () => {
-      textureFailures.add(path);
-      console.warn("Craftix texture unavailable:", TEXTURE_ROOT + path);
-      updateTextureStatus();
-    }
-  );
+
+  vanillaTextureIndexPromise.then((index) => {
+    const url = index.textures[path];
+    if (!url) throw new Error("Texture is absent from official vanilla index: " + path);
+    textureLoader.load(
+      url,
+      (loaded) => {
+        texture.image = loaded.image;
+        texture.colorSpace = THREE.SRGBColorSpace;
+        texture.magFilter = THREE.NearestFilter;
+        texture.minFilter = THREE.NearestFilter;
+        texture.generateMipmaps = false;
+        texture.needsUpdate = true;
+        loaded.dispose();
+        renderScene();
+      },
+      undefined,
+      () => {
+        textureFailures.add(path);
+        console.error("Official Minecraft texture failed to load:", path, url);
+        updateTextureStatus();
+      }
+    );
+  }).catch((error) => {
+    textureFailures.add(path);
+    console.error(error);
+    updateTextureStatus();
+  });
   return texture;
 }
 
@@ -146,7 +163,7 @@ function updateTextureStatus() {
   status.hidden = textureFailures.size === 0;
   if (!status.hidden) {
     const names = Array.from(textureFailures).slice(0, 3).map((path) => path.split("/").pop());
-    status.textContent = "Не загрузились текстуры: " + names.join(", ");
+    status.textContent = "Не загрузились оригинальные текстуры Minecraft: " + names.join(", ");
   }
 }
 
