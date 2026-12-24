@@ -1,542 +1,1197 @@
-import * as THREE from "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js";
-import { createBuildBlocks } from "./models.js";
+import { generateCastleBlueprint } from "./src/blueprints/castle.js";
+import { getLayerMaterials } from "./src/blueprint-core.js";
+import { CraftixViewer3D } from "./src/viewer-3d.js";
+import { BlueprintPlanCanvas } from "./src/blueprint-plans.js";
+import { MATERIAL_CATEGORIES, formatStackBreakdown } from "./src/palette.js";
+
+// =========================================================================
+// TELEGRAM MINI APP INITIALIZATION
+// =========================================================================
+
+const telegram = window.Telegram?.WebApp;
+
+function initTelegramMiniApp() {
+  if (!telegram) return;
+  try {
+    telegram.ready();
+    telegram.expand();
+    telegram.disableVerticalSwipes?.();
+    telegram.setHeaderColor?.("#0c110e");
+    telegram.setBackgroundColor?.("#0c110e");
+
+    const syncViewportHeight = () => {
+      const h = telegram.viewportStableHeight || telegram.viewportHeight || window.innerHeight;
+      if (h > 200) {
+        document.documentElement.style.setProperty("--app-vh", `${Math.round(h)}px`);
+      }
+    };
+    syncViewportHeight();
+    telegram.onEvent?.("viewportChanged", syncViewportHeight);
+  } catch {
+    // Graceful fallback when opened outside Telegram WebView
+  }
+}
+
+function haptic(type = "light") {
+  try {
+    if (type === "selection") telegram?.HapticFeedback?.selectionChanged?.();
+    else telegram?.HapticFeedback?.impactOccurred?.(type);
+  } catch {
+    // Ignore outside Telegram
+  }
+}
+
+initTelegramMiniApp();
+
+// =========================================================================
+// STATE & LOCAL STORAGE
+// =========================================================================
+
+const STORAGE_CHECKLIST = "craftix:checklists";
+
+function loadChecklist() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_CHECKLIST) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveChecklist(state) {
+  try {
+    localStorage.setItem(STORAGE_CHECKLIST, JSON.stringify(state));
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
 
 const byId = (id) => document.getElementById(id);
-const telegram = window.Telegram?.WebApp;
-const catalogGrid = byId("build-grid");
-const catalogCount = byId("build-count");
-const searchInput = byId("search-input");
-const categoryRow = byId("category-row");
-const dialog = byId("build-dialog");
+
+function pluralizeRu(count, one, few, many) {
+  const n = Math.abs(count);
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return `${count.toLocaleString("ru-RU")} ${one}`;
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${count.toLocaleString("ru-RU")} ${few}`;
+  return `${count.toLocaleString("ru-RU")} ${many}`;
+}
+
+// Single exclusive blueprint: Black Cliff Citadel
+const castle = generateCastleBlueprint();
+const checklistState = loadChecklist();
+
+// Additional aerial viewpoints for Flight mode alongside interior rooms
+const FLIGHT_VANTAGES = [
+  {
+    id: "aerial-overview",
+    name: "Общий облёт цитадели",
+    shortName: "Общий вид",
+    description: "Панорамная точка над главными воротами с обзором башен, двора и донжона.",
+    x: 66,
+    y: 26,
+    z: 108,
+    yaw: 0,
+    pitch: -0.22
+  },
+  ...castle.interiorLocations,
+  {
+    id: "spire-roof",
+    name: "Крыша донжона и шпиль",
+    shortName: "Шпиль",
+    description: "Верхний облёт над крутой кровлей и золотым шпилем на высоте Y=55.",
+    x: 66,
+    y: 48,
+    z: 54,
+    yaw: 0,
+    pitch: -0.26
+  }
+];
+
+let activeTab = "castle"; // "castle" | "plans" | "stages" | "materials"
+let navMode = "orbit"; // "orbit" | "fly" | "walk"
+let activeRoomId = castle.interiorLocations[0]?.id || "gatehouse";
+let worldOffset = { x: 0, y: 64, z: 0 };
+
+// Builder Layers state (works across Outside, Fly & Inside!)
+let layersOpen = false;
+let currentLayer = castle.levels; // 1..56 (corresponds to Y = currentLayer - 1)
+let layerMode = "up-to-highlight"; // "up-to-highlight" | "only-layer" | "up-to"
+let layerAutoPlaying = false;
+let layerAutoTimer = 0;
+let layerAutoSpeed = 1;
+const layerMatCache = new Map();
+
+let viewer3D = null;
+let mainPlanCanvas = null;
+let planView = "top";
+let planY = castle.floors[0]?.planY ?? 2;
+
+let activeStageIndex = 0;
+let stageVisibilityMode = "up-to";
+let walkthroughTimer = 0;
+let walkthroughSpeed = 1;
+let walkthroughPlaying = false;
+
+let materialsScope = "all";
+let materialsCatFilter = "all";
+
+// DOM references
+const viewerShell = byId("viewer-shell");
+const viewerFrame = byId("viewer-frame");
 const viewerHost = byId("viewer");
-const slider = byId("layer-slider");
+const viewerProgress = byId("viewer-progress");
+const viewerStats = byId("viewer-stats");
+const viewerHint = byId("viewer-hint");
+const hudReadout = byId("hud-readout");
+
+const blockInspectToast = byId("block-inspect-toast");
+const blockInspectText = byId("block-inspect-text");
+const blockInspectClose = byId("block-inspect-close");
+
+const toggleLayersBtn = byId("toggle-layers-btn");
+const layersDrawer = byId("layers-drawer");
+const layerSlider = byId("layer-slider");
 const layerValue = byId("layer-value");
-const resourceList = byId("resource-list");
-const favoriteButton = byId("save-build");
-const closeButton = byId("close-dialog");
+const layerWorldMeta = byId("layer-world-meta");
+const layerPrevBtn = byId("layer-prev-btn");
+const layerNextBtn = byId("layer-next-btn");
+const layerAutoplayBtn = byId("layer-autoplay-btn");
+const layerOpen2DBtn = byId("layer-open-2d-btn");
+const layerResetBtn = byId("layer-reset-btn");
+const layerMaterialsSummary = byId("layer-materials-summary");
 
-let builds = [];
-let activeCategory = "all";
-let activeView = "catalog";
-let activeBuild = null;
-let scene = null;
-let camera = null;
-let renderer = null;
-let modelMeshes = [];
-let resizeObserver = null;
-let pointerPositions = new Map();
-let yaw = 0.72;
-let pitch = 0.48;
-let cameraDistance = 18;
-let cameraTarget = new THREE.Vector3(0, 2, 0);
-let lastPinchDistance = 0;
-let sharedBlockGeometry = null;
+const modeOutsideBtn = byId("mode-outside-btn");
+const modeFlyBtn = byId("mode-fly-btn");
+const modeInsideBtn = byId("mode-inside-btn");
+const insidePanel = byId("inside-panel");
+const outsidePanel = byId("outside-panel");
+const fpControls = byId("fp-controls");
+const fpPanelTitle = byId("fp-panel-title");
+const fpHelpText = byId("fp-help-text");
+const roomsStrip = byId("rooms-strip");
+const roomDesc = byId("room-desc");
+const insideCoordsLabel = byId("inside-coords-label");
 
-const MATERIALS = {
-  cobblestone: { path: "block/cobblestone.png", color: 0x777b7a },
-  stone_bricks: { path: "block/stone_bricks.png", color: 0x858783 },
-  oak_log: { path: "block/oak_log.png", color: 0x8c5c32 },
-  oak_planks: { path: "block/oak_planks.png", color: 0xb07c45 },
-  spruce_planks: { path: "block/spruce_planks.png", color: 0x715039 },
-  glass: { path: "block/glass.png", color: 0x9bd9e8, transparent: true },
-  red_wool: { path: "block/red_wool.png", color: 0xb83c36 },
-  white_concrete: { path: "block/white_concrete.png", color: 0xd8d8d1 },
-  quartz: { path: "block/quartz_block_side.png", color: 0xe6e1d7 },
-  dark_oak_planks: { path: "block/dark_oak_planks.png", color: 0x543b2b },
-  crafting_table: { path: "block/crafting_table_side.png", color: 0x96643a },
-  furnace: { path: "block/furnace_front.png", color: 0x686b6b },
-  chest: { path: "block/oak_planks.png", color: 0x9b682f }
-};
+const orbitAutoBtn = byId("orbit-auto-btn");
+const viewerSectionSelect = byId("viewer-section-select");
+const viewerQualitySelect = byId("viewer-quality-select");
 
-const TEXTURE_ROOT = "https://verycegrei-commits.github.io/-mc-builds-app./resource-pack/assets/minecraft/textures/";
-const materialInstances = new Map();
+const joystickZone = byId("joystick-zone");
+const joystickKnob = byId("joystick-knob");
+const fpAutoOrbitBtn = byId("fp-auto-orbit-btn");
+const fpJumpBtn = byId("fp-jump-btn");
+const fpVertGroup = byId("fp-vert-group");
+const fpUpBtn = byId("fp-up-btn");
+const fpDownBtn = byId("fp-down-btn");
 
-function safeStorageGet(key, fallback) {
-  try {
-    const value = localStorage.getItem(key);
-    return value ? JSON.parse(value) : fallback;
-  } catch {
-    return fallback;
-  }
-}
+// =========================================================================
+// 3D VIEWER LIFECYCLE & NAVIGATION MODES
+// =========================================================================
 
-function safeStorageSet(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // Keep the current session usable when storage is disabled.
-  }
-}
-
-let favorites = new Set(safeStorageGet("craftix:favorites", []));
-let checklistState = safeStorageGet("craftix:checklists", {});
-
-function createFallbackTexture(color) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 16;
-  const context = canvas.getContext("2d");
-  const base = "#" + color.toString(16).padStart(6, "0");
-  context.fillStyle = base;
-  context.fillRect(0, 0, 16, 16);
-  for (let y = 0; y < 16; y++) {
-    for (let x = 0; x < 16; x++) {
-      const variation = ((x * 7 + y * 11 + (x * y) % 5) % 9) - 4;
-      const shade = Math.max(0, Math.min(255, 128 + variation * 4));
-      if ((x + y) % 3 === 0) {
-        context.fillStyle = "rgba(" + shade + "," + shade + "," + shade + ",0.12)";
-        context.fillRect(x, y, 1, 1);
-      }
+function findNearestRoomName(x, y, z) {
+  let best = castle.interiorLocations[0];
+  let bestDist = Infinity;
+  for (const loc of castle.interiorLocations) {
+    const dy = (loc.y - y) * 2.4;
+    const d = Math.hypot(loc.x - x, dy, loc.z - z);
+    if (d < bestDist) {
+      bestDist = d;
+      best = loc;
     }
   }
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.magFilter = THREE.NearestFilter;
-  texture.minFilter = THREE.NearestFilter;
-  texture.generateMipmaps = false;
-  return texture;
+  return best?.shortName || "Замок";
 }
 
-function renderScene() {
-  if (renderer && scene && camera) renderer.render(scene, camera);
+function updateTelegramBackButton() {
+  if (!telegram?.BackButton) return;
+  try {
+    if (activeTab !== "castle" || navMode !== "orbit" || layersOpen) {
+      telegram.BackButton.show();
+    } else {
+      telegram.BackButton.hide();
+    }
+  } catch {
+    // Ignore outside Telegram
+  }
 }
 
-function getMaterial(name) {
-  if (materialInstances.has(name)) return materialInstances.get(name);
-  const definition = MATERIALS[name];
-  if (!definition) throw new Error("Unknown material: " + name);
-  const material = new THREE.MeshStandardMaterial({
-    color: 0xffffff,
-    map: createFallbackTexture(definition.color),
-    roughness: definition.transparent ? 0.24 : 0.92,
-    transparent: Boolean(definition.transparent),
-    opacity: definition.transparent ? 0.78 : 1,
-    depthWrite: !definition.transparent
-  });
-  materialInstances.set(name, material);
+telegram?.BackButton?.onClick?.(() => {
+  if (layersOpen) {
+    setLayersDrawerOpen(false);
+  } else if (activeTab !== "castle") {
+    setActiveTab("castle");
+  } else if (navMode !== "orbit") {
+    setCastleNavMode("orbit");
+  }
+});
 
-  new THREE.TextureLoader().load(
-    TEXTURE_ROOT + definition.path,
-    (texture) => {
-      texture.colorSpace = THREE.SRGBColorSpace;
-      texture.magFilter = THREE.NearestFilter;
-      texture.minFilter = THREE.NearestFilter;
-      texture.generateMipmaps = false;
-      material.map?.dispose();
-      material.map = texture;
-      material.needsUpdate = true;
-      renderScene();
+function syncAutoOrbitButtons(active) {
+  orbitAutoBtn.classList.toggle("active", active);
+  orbitAutoBtn.setAttribute("aria-pressed", active ? "true" : "false");
+  orbitAutoBtn.textContent = active ? "❚❚ Стоп облёт" : "↻ Автооблёт";
+
+  fpAutoOrbitBtn.setAttribute("aria-pressed", active ? "true" : "false");
+  fpAutoOrbitBtn.textContent = active ? "Стоп облёт" : "Автооблёт";
+}
+
+function init3DViewer() {
+  viewer3D = new CraftixViewer3D(viewerHost, {
+    onProgress: (loaded, total) => {
+      if (loaded < total) {
+        viewerProgress.classList.remove("hidden");
+        viewerProgress.textContent = `Чанки: ${loaded}/${total}`;
+      } else {
+        viewerProgress.classList.add("hidden");
+      }
     },
-    undefined,
-    () => {
-      // The procedural pixel texture stays active when a pack texture is unavailable.
+    onStats: (stats) => {
+      viewerStats.textContent = `${stats.visibleInstances.toLocaleString("ru-RU")} / ${stats.totalBlocks.toLocaleString("ru-RU")} бл.`;
+    },
+    onAutoOrbitChange: (active) => {
+      syncAutoOrbitButtons(active);
+    },
+    onPlayerMove: (pos) => {
+      if (pos.mode === "orbit") return;
+      const prefix = pos.mode === "fly" ? "Полёт" : findNearestRoomName(pos.x, pos.y, pos.z);
+      const wx = pos.x + worldOffset.x;
+      const wy = pos.y + worldOffset.y;
+      const wz = pos.z + worldOffset.z;
+      const layerTag = currentLayer < castle.levels ? ` · Слой ${currentLayer}` : "";
+      hudReadout.textContent = `${prefix} · X:${pos.x} Y:${pos.y} Z:${pos.z}${layerTag}`;
+      insideCoordsLabel.textContent = `Лок: ${pos.x}, ${pos.y}, ${pos.z} · Мир: ${wx}, ${wy}, ${wz}`;
+    },
+    onBlockInspect: (hit) => {
+      const wx = hit.x + worldOffset.x;
+      const wy = hit.y + worldOffset.y;
+      const wz = hit.z + worldOffset.z;
+      blockInspectText.textContent = `${hit.materialName} · Лок: X=${hit.x} Y=${hit.y} Z=${hit.z} · Мир: X=${wx} Y=${wy} Z=${wz}`;
+      blockInspectToast.classList.remove("hidden");
+      haptic("selection");
     }
-  );
-  return material;
-}
-
-function renderCatalog() {
-  const query = searchInput.value.trim().toLocaleLowerCase("ru");
-  const visible = builds.filter((build) => {
-    const categoryMatches = activeCategory === "all" || build.category === activeCategory;
-    const favoriteMatches = activeView !== "favorites" || favorites.has(build.id);
-    const queryMatches = (build.title + " " + build.description + " " + build.tag)
-      .toLocaleLowerCase("ru").includes(query);
-    return categoryMatches && favoriteMatches && queryMatches;
   });
 
-  catalogCount.textContent = visible.length + (visible.length === 1 ? " постройка" : " построек");
-  catalogGrid.replaceChildren();
+  viewer3D.loadBlueprint(castle);
+}
 
-  if (!visible.length) {
-    const empty = document.createElement("p");
-    empty.className = "catalog-empty";
-    empty.textContent = activeView === "favorites"
-      ? "Пока нет избранных построек. Нажми на звёздочку в карточке."
-      : "Ничего не найдено. Измени запрос или категорию.";
-    catalogGrid.appendChild(empty);
-    return;
+function getLocationsForMode() {
+  return navMode === "fly" ? FLIGHT_VANTAGES : castle.interiorLocations;
+}
+
+function renderRoomsStrip() {
+  const list = getLocationsForMode();
+  roomsStrip.replaceChildren();
+  for (const loc of list) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "room-btn" + (loc.id === activeRoomId ? " active" : "");
+    btn.dataset.roomId = loc.id;
+    btn.textContent = loc.shortName;
+    btn.addEventListener("click", () => {
+      activeRoomId = loc.id;
+      highlightActiveRoomButton();
+      viewer3D.teleportToInterior(loc, true);
+      haptic("selection");
+    });
+    roomsStrip.appendChild(btn);
+  }
+  highlightActiveRoomButton();
+}
+
+function highlightActiveRoomButton() {
+  const list = getLocationsForMode();
+  roomsStrip.querySelectorAll(".room-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.roomId === activeRoomId);
+  });
+  const loc = list.find((r) => r.id === activeRoomId) || list[0];
+  if (loc) {
+    roomDesc.textContent = `${loc.name} — ${loc.description}`;
+  }
+}
+
+function setCastleNavMode(mode, teleportRoomId = null) {
+  const next = mode === "walk" ? "walk" : mode === "fly" ? "fly" : "orbit";
+  navMode = next;
+  if (activeTab !== "castle") {
+    setActiveTab("castle");
   }
 
-  for (const build of visible) {
-    const card = document.createElement("article");
-    card.className = "build-card";
-    card.tabIndex = 0;
-    card.setAttribute("role", "button");
-    card.setAttribute("aria-label", "Открыть " + build.title);
+  const isOrbit = next === "orbit";
+  const isFly = next === "fly";
+  const isWalk = next === "walk";
 
-    const art = document.createElement("div");
-    art.className = "build-art";
-    art.style.setProperty("--art1", build.colors[0]);
-    art.style.setProperty("--art2", build.colors[1]);
+  modeOutsideBtn.classList.toggle("active", isOrbit);
+  modeFlyBtn.classList.toggle("active", isFly);
+  modeInsideBtn.classList.toggle("active", isWalk);
 
-    const tag = document.createElement("span");
-    tag.className = "build-tag";
-    tag.textContent = build.tag;
-    const emoji = document.createElement("span");
-    emoji.className = "build-emoji";
-    emoji.textContent = build.emoji;
-    art.append(tag, emoji);
+  outsidePanel.classList.toggle("hidden", !isOrbit);
+  insidePanel.classList.toggle("hidden", isOrbit);
+  fpControls.classList.toggle("hidden", isOrbit);
+  viewerFrame.classList.toggle("inside-active", !isOrbit);
 
-    const info = document.createElement("div");
-    info.className = "card-info";
-    const title = document.createElement("h3");
-    title.textContent = build.title;
-    const meta = document.createElement("div");
-    meta.className = "card-meta";
-    const dimensions = document.createElement("span");
-    dimensions.textContent = build.dimensions;
-    const levels = document.createElement("span");
-    levels.textContent = "▦ " + build.levels + " сл.";
-    meta.append(dimensions, levels);
-    info.append(title, meta);
+  fpAutoOrbitBtn.classList.toggle("hidden", !isFly);
+  fpVertGroup.classList.toggle("hidden", !isFly);
+  fpJumpBtn.classList.toggle("hidden", !isWalk);
 
-    const favorite = document.createElement("button");
-    favorite.className = "card-favorite";
-    favorite.type = "button";
-    favorite.textContent = favorites.has(build.id) ? "★" : "☆";
-    favorite.setAttribute("aria-label", favorites.has(build.id) ? "Убрать из избранного" : "В избранное");
-    favorite.addEventListener("click", (event) => {
-      event.stopPropagation();
-      toggleFavorite(build.id);
-      renderCatalog();
+  if (isFly) {
+    fpPanelTitle.textContent = "Точки облёта и залы";
+    fpHelpText.textContent = "Джойстик слева — полёт · Экран — поворот · ▲/▼ — высота · Нажми на любой блок для его координат.";
+    viewerHint.textContent = "Полёт: джойстик + ▲/▼ · Нажми на блок — координаты";
+    activeRoomId = teleportRoomId || "aerial-overview";
+    viewer3D.setNavigationMode("fly");
+    renderRoomsStrip();
+  } else if (isWalk) {
+    fpPanelTitle.textContent = "Залы внутри замка";
+    fpHelpText.textContent = "Джойстик слева — ходьба по лестницам и залам · Экран — осмотреться · Нажми на блок для координат.";
+    viewerHint.textContent = "Внутри: джойстик — идти · Экран — осмотреться";
+    const loc =
+      castle.interiorLocations.find((r) => r.id === (teleportRoomId || activeRoomId)) ||
+      castle.interiorLocations[0];
+    activeRoomId = loc.id;
+    viewer3D.teleportToInterior(loc, false);
+    renderRoomsStrip();
+  } else {
+    viewerHint.textContent = "Вращай пальцем · Нажми на блок — координаты";
+    viewer3D.setNavigationMode("orbit");
+    updateHudForOrbit();
+  }
+
+  applyCastleFilters();
+  updateTelegramBackButton();
+  haptic("light");
+}
+
+function updateHudForOrbit() {
+  if (currentLayer < castle.levels) {
+    const y = currentLayer - 1;
+    hudReadout.textContent = `Слой ${currentLayer}/${castle.levels} (Y=${y}, мир ${y + worldOffset.y})`;
+  } else {
+    hudReadout.textContent = `${castle.dimensionsLabel} · ${castle.totalBlocks.toLocaleString("ru-RU")} бл.`;
+  }
+}
+
+// =========================================================================
+// BUILDER LAYERS SYSTEM (MANUAL + AUTO-LAYERS + PER-LAYER MATERIALS)
+// =========================================================================
+
+function getCachedLayerMaterials(y) {
+  if (!layerMatCache.has(y)) {
+    layerMatCache.set(y, getLayerMaterials(castle, y));
+  }
+  return layerMatCache.get(y);
+}
+
+function setLayersDrawerOpen(open) {
+  layersOpen = Boolean(open);
+  if (layersOpen && activeTab !== "castle") {
+    setActiveTab("castle");
+  }
+  layersDrawer.classList.toggle("hidden", !layersOpen);
+  toggleLayersBtn.setAttribute("aria-expanded", layersOpen ? "true" : "false");
+  toggleLayersBtn.textContent = layersOpen ? "Скрыть слои" : "Слои";
+  if (layersOpen) {
+    // If opening layers while viewing whole castle, default cleanly so user sees the current layer summary
+    updateLayerUI();
+  } else {
+    stopLayerAutoplay();
+  }
+  updateTelegramBackButton();
+  haptic("selection");
+}
+
+function stopLayerAutoplay() {
+  layerAutoPlaying = false;
+  if (layerAutoTimer) {
+    clearTimeout(layerAutoTimer);
+    layerAutoTimer = 0;
+  }
+  layerAutoplayBtn.textContent = "▶ Автослои";
+}
+
+function scheduleNextAutoLayer() {
+  if (!layerAutoPlaying) return;
+  const intervalMs = Math.max(260, Math.round(1150 / layerAutoSpeed));
+  layerAutoTimer = window.setTimeout(() => {
+    if (!layerAutoPlaying) return;
+    if (currentLayer < castle.levels) {
+      setInspectLayer(currentLayer + 1, false);
+      scheduleNextAutoLayer();
+    } else {
+      stopLayerAutoplay();
+    }
+  }, intervalMs);
+}
+
+function setInspectLayer(nextLayer, manual = true) {
+  if (manual && layerAutoPlaying) stopLayerAutoplay();
+  currentLayer = Math.max(1, Math.min(castle.levels, Math.round(nextLayer)));
+  layerSlider.value = String(currentLayer);
+  planY = currentLayer - 1;
+  updateLayerUI();
+  applyCastleFilters();
+  if (navMode === "orbit") updateHudForOrbit();
+}
+
+function updateLayerUI() {
+  const y = currentLayer - 1;
+  const worldY = y + worldOffset.y;
+  layerSlider.value = String(currentLayer);
+  layerPrevBtn.disabled = currentLayer <= 1;
+  layerNextBtn.disabled = currentLayer >= castle.levels;
+
+  const modeLabel =
+    layerMode === "only-layer"
+      ? "только этот слой"
+      : currentLayer >= castle.levels
+        ? "весь замок"
+        : "до этого слоя";
+
+  layerValue.textContent = `Слой ${currentLayer} / ${castle.levels} (Y = ${y})`;
+  layerWorldMeta.textContent = `Мир Y = ${worldY} · ${modeLabel}`;
+
+  // Show exact materials needed to build THIS single layer Y in Minecraft
+  const info = getCachedLayerMaterials(y);
+  layerMaterialsSummary.replaceChildren();
+
+  const totalChip = document.createElement("span");
+  totalChip.className = "layer-mat-item";
+  totalChip.textContent = `На слое Y=${y}: ${pluralizeRu(info.totalBlocks, "блок", "блока", "блоков")}`;
+  layerMaterialsSummary.appendChild(totalChip);
+
+  for (const m of info.materials.slice(0, 6)) {
+    const item = document.createElement("span");
+    item.className = "layer-mat-item";
+    const sw = document.createElement("span");
+    sw.className = "mat-swatch";
+    sw.style.background = "#" + m.color.toString(16).padStart(6, "0");
+    const txt = document.createElement("span");
+    txt.textContent = `${m.name}: ${m.count.toLocaleString("ru-RU")}`;
+    item.append(sw, txt);
+    layerMaterialsSummary.appendChild(item);
+  }
+}
+
+function applyCastleFilters() {
+  if (!viewer3D || activeTab !== "castle") return;
+  const effectiveLayerMode =
+    currentLayer >= castle.levels && layerMode === "up-to-highlight" ? "up-to" : layerMode;
+
+  viewer3D.setFilter({
+    maxLayer: currentLayer,
+    layerMode: effectiveLayerMode,
+    stageMode: "all",
+    highlightActiveStage: false,
+    materialFilter: "all",
+    sectionFilter: navMode === "orbit" ? viewerSectionSelect.value : "all"
+  });
+}
+
+// =========================================================================
+// VIRTUAL THUMB JOYSTICK & FLY/WALK BUTTONS
+// =========================================================================
+
+function initVirtualJoystick() {
+  let activePointerId = null;
+  let originX = 0;
+  let originY = 0;
+  const maxRadius = 34;
+
+  const resetStick = () => {
+    activePointerId = null;
+    joystickKnob.style.transform = "translate3d(0px, 0px, 0px)";
+    viewer3D?.setMoveInput(0, 0);
+  };
+
+  const updateStick = (cx, cy) => {
+    const dx = cx - originX;
+    const dy = cy - originY;
+    const dist = Math.hypot(dx, dy);
+    const clamped = Math.min(dist, maxRadius);
+    const angle = Math.atan2(dy, dx);
+    const kx = Math.cos(angle) * clamped;
+    const ky = Math.sin(angle) * clamped;
+    joystickKnob.style.transform = `translate3d(${kx.toFixed(1)}px, ${ky.toFixed(1)}px, 0px)`;
+    viewer3D?.setMoveInput(kx / maxRadius, -ky / maxRadius);
+  };
+
+  joystickZone.addEventListener("pointerdown", (event) => {
+    event.stopPropagation();
+    activePointerId = event.pointerId;
+    const rect = joystickZone.getBoundingClientRect();
+    originX = rect.left + rect.width / 2;
+    originY = rect.top + rect.height / 2;
+    try {
+      joystickZone.setPointerCapture(event.pointerId);
+    } catch {
+      // Ignore synthetic pointer capture error
+    }
+    updateStick(event.clientX, event.clientY);
+  });
+
+  joystickZone.addEventListener("pointermove", (event) => {
+    if (event.pointerId !== activePointerId) return;
+    event.stopPropagation();
+    updateStick(event.clientX, event.clientY);
+  });
+
+  joystickZone.addEventListener("pointerup", (event) => {
+    if (event.pointerId !== activePointerId) return;
+    resetStick();
+  });
+  joystickZone.addEventListener("pointercancel", resetStick);
+
+  fpAutoOrbitBtn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    viewer3D?.setAutoOrbit(!viewer3D.autoOrbit);
+    haptic("light");
+  });
+
+  fpJumpBtn.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    viewer3D?.jump();
+    haptic("light");
+  });
+
+  const bindVertHold = (btn, dir) => {
+    btn.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      try {
+        btn.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignore synthetic pointer capture error
+      }
+      viewer3D?.nudgeAltitude(dir);
+      viewer3D?.setMoveInput(viewer3D.moveInput.x, viewer3D.moveInput.z, dir);
+      haptic("selection");
     });
-    favorite.addEventListener("keydown", (event) => event.stopPropagation());
+    const stop = () => viewer3D?.setMoveInput(viewer3D.moveInput.x, viewer3D.moveInput.z, 0);
+    btn.addEventListener("pointerup", stop);
+    btn.addEventListener("pointercancel", stop);
+  };
+  bindVertHold(fpUpBtn, 1);
+  bindVertHold(fpDownBtn, -1);
+}
 
-    card.append(art, info, favorite);
-    card.addEventListener("click", () => openBuild(build));
-    card.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" || event.key === " ") {
-        event.preventDefault();
-        openBuild(build);
+// =========================================================================
+// OUTSIDE CONTROLS & KPIs
+// =========================================================================
+
+function populateOutsideControls() {
+  layerSlider.min = "1";
+  layerSlider.max = String(castle.levels);
+  layerSlider.value = String(currentLayer);
+  updateHudForOrbit();
+
+  viewerSectionSelect.replaceChildren();
+  const allOpt = document.createElement("option");
+  allOpt.value = "all";
+  allOpt.textContent = "Весь замок (8 секций)";
+  viewerSectionSelect.appendChild(allOpt);
+  for (const sec of castle.sections) {
+    const opt = document.createElement("option");
+    opt.value = sec.id;
+    opt.textContent = sec.name;
+    viewerSectionSelect.appendChild(opt);
+  }
+
+  const kpis = byId("castle-kpis");
+  kpis.replaceChildren();
+  const items = [
+    { label: "Габариты", val: castle.dimensionsLabel },
+    { label: "Блоков", val: castle.totalBlocks.toLocaleString("ru-RU") },
+    { label: "Слоёв (Y)", val: String(castle.levels) },
+    { label: "Залов", val: String(castle.interiorLocations.length) }
+  ];
+  for (const item of items) {
+    const el = document.createElement("div");
+    el.className = "kpi-item";
+    const l = document.createElement("span");
+    l.className = "kpi-label";
+    l.textContent = item.label;
+    const v = document.createElement("span");
+    v.className = "kpi-val";
+    v.textContent = item.val;
+    el.append(l, v);
+    kpis.appendChild(el);
+  }
+}
+
+// =========================================================================
+// TAB 2: 2D PLANS & COORDINATES
+// =========================================================================
+
+function formatBounds(bounds, offset) {
+  return `X:${bounds.minX + offset.x}..${bounds.maxX + offset.x} Y:${bounds.minY + offset.y}..${bounds.maxY + offset.y} Z:${bounds.minZ + offset.z}..${bounds.maxZ + offset.z}`;
+}
+
+function renderSectionsTable() {
+  const tbody = byId("overview-sections-body");
+  tbody.replaceChildren();
+  for (const sec of castle.sections) {
+    const tr = document.createElement("tr");
+    const tdName = document.createElement("td");
+    tdName.textContent = sec.name;
+    const tdCoords = document.createElement("td");
+    tdCoords.textContent = formatBounds(sec.bounds, worldOffset);
+    const tdSize = document.createElement("td");
+    tdSize.textContent = `${sec.bounds.width}×${sec.bounds.height}×${sec.bounds.depth}`;
+    const tdBlocks = document.createElement("td");
+    tdBlocks.textContent = sec.blockCount.toLocaleString("ru-RU");
+    tr.append(tdName, tdCoords, tdSize, tdBlocks);
+    tbody.appendChild(tr);
+  }
+}
+
+function renderPlansTab() {
+  byId("origin-facing-label").textContent = castle.origin.frontFacing;
+  const planCanvasEl = byId("plan-canvas");
+  if (!mainPlanCanvas) {
+    mainPlanCanvas = new BlueprintPlanCanvas(planCanvasEl, {
+      onInspectCell: (cell) => {
+        const inspector = byId("plan-inspector");
+        if (!cell) return;
+        inspector.textContent = `${cell.materialName} · Лок: X=${cell.x}, Y=${cell.y}, Z=${cell.z} · Мир: X=${cell.worldX}, Y=${cell.worldY}, Z=${cell.worldZ} · ${cell.sectionName}`;
       }
     });
-    catalogGrid.appendChild(card);
   }
+
+  const floorBtns = byId("plan-floor-buttons");
+  if (floorBtns.childElementCount === 0) {
+    for (const fl of castle.floors) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "seg-btn";
+      btn.dataset.planY = String(fl.planY);
+      btn.textContent = fl.label;
+      btn.addEventListener("click", () => {
+        planY = fl.planY;
+        byId("plan-y-slider").value = String(planY);
+        redrawPlan();
+        haptic("selection");
+      });
+      floorBtns.appendChild(btn);
+    }
+  }
+
+  const ySlider = byId("plan-y-slider");
+  ySlider.min = "0";
+  ySlider.max = String(castle.dimensions.y - 1);
+  ySlider.value = String(planY);
+  renderSectionsTable();
+  redrawPlan();
 }
 
-function toggleFavorite(id) {
-  if (favorites.has(id)) favorites.delete(id);
-  else favorites.add(id);
-  safeStorageSet("craftix:favorites", Array.from(favorites));
-  telegram?.HapticFeedback?.impactOccurred("light");
-}
+function redrawPlan() {
+  byId("plan-top-controls").classList.toggle("hidden", planView !== "top");
+  byId("plan-y-label").textContent = `Y = ${planY} (мир: ${planY + worldOffset.y})`;
 
-function updateNavigation() {
-  document.querySelectorAll("[data-view]").forEach((button) => {
-    const selected = button.dataset.view === activeView;
-    button.classList.toggle("selected", selected);
-    button.setAttribute("aria-current", selected ? "page" : "false");
+  const b = castle.layerBounds[planY];
+  const count = castle.layerCounts[planY] || 0;
+  byId("plan-contour-summary").textContent = count > 0
+    ? `Контур: X ${b.minX}..${b.maxX} (${b.width} бл.) × Z ${b.minZ}..${b.maxZ} (${b.depth} бл.) · ${pluralizeRu(count, "блок", "блока", "блоков")}`
+    : "На этом уровне блоков нет.";
+
+  byId("plan-floor-buttons").querySelectorAll("button").forEach((btn) => {
+    btn.classList.toggle("active", Number(btn.dataset.planY) === planY);
+  });
+
+  mainPlanCanvas?.setState({
+    blueprint: castle,
+    view: planView,
+    targetY: planY,
+    worldOffset: { ...worldOffset }
   });
 }
 
-function updateLayerVisibility() {
-  const selectedLayer = Number(slider.value);
-  for (const mesh of modelMeshes) mesh.visible = mesh.userData.layer <= selectedLayer;
-  layerValue.textContent = selectedLayer >= Number(slider.max)
-    ? "Все слои"
-    : "До слоя " + selectedLayer;
-  renderScene();
+// =========================================================================
+// TAB 3: CONSTRUCTION STAGES & AUTO-PLAY
+// =========================================================================
+
+function stopWalkthrough() {
+  walkthroughPlaying = false;
+  if (walkthroughTimer) {
+    clearTimeout(walkthroughTimer);
+    walkthroughTimer = 0;
+  }
+  const btn = byId("wt-play-btn");
+  if (btn) btn.textContent = "▶ Автопросмотр этапов";
 }
 
-function renderResourceList(build) {
-  resourceList.replaceChildren();
-  const state = checklistState[build.id] || {};
+function scheduleWalkthroughNext() {
+  if (!walkthroughPlaying) return;
+  const delay = Math.max(650, Math.round(2800 / walkthroughSpeed));
+  walkthroughTimer = window.setTimeout(() => {
+    if (!walkthroughPlaying) return;
+    if (activeStageIndex + 1 < castle.stages.length) {
+      activeStageIndex++;
+      renderStageDetails();
+      syncStage3D(true);
+      scheduleWalkthroughNext();
+    } else {
+      stopWalkthrough();
+    }
+  }, delay);
+}
 
-  for (const resource of build.resources) {
+function renderStagesButtons() {
+  const list = byId("stage-list-buttons");
+  list.replaceChildren();
+  castle.stages.forEach((st, idx) => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "seg-btn" + (idx === activeStageIndex ? " active" : "");
+    btn.textContent = `${st.number}. ${st.title.replace(/^\d+\.\s*/, "")}`;
+    btn.addEventListener("click", () => {
+      stopWalkthrough();
+      activeStageIndex = idx;
+      renderStageDetails();
+      syncStage3D(true);
+      haptic("selection");
+    });
+    list.appendChild(btn);
+  });
+}
+
+function renderStageDetails() {
+  const stage = castle.stages[activeStageIndex];
+  if (!stage) return;
+  byId("stage-counter").textContent = `Этап ${stage.number} / ${castle.stages.length}`;
+  byId("stage-prev-btn").disabled = activeStageIndex === 0;
+  byId("stage-next-btn").disabled = activeStageIndex >= castle.stages.length - 1;
+  byId("stage-title").textContent = stage.title;
+  byId("stage-description").textContent = stage.description;
+
+  const metrics = byId("stage-metrics");
+  metrics.replaceChildren();
+  const m1 = document.createElement("span");
+  m1.textContent = `Блоков: ${stage.blockCount.toLocaleString("ru-RU")}`;
+  const m2 = document.createElement("span");
+  m2.textContent = `Y: ${stage.bounds.minY}..${stage.bounds.maxY}`;
+  const m3 = document.createElement("span");
+  m3.textContent = `Материалов: ${stage.materials.length}`;
+  metrics.append(m1, m2, m3);
+
+  const matList = byId("stage-materials-list");
+  matList.replaceChildren();
+  for (const m of stage.materials.slice(0, 12)) {
+    const row = document.createElement("div");
+    row.className = "stage-mat-row";
+    const name = document.createElement("span");
+    name.textContent = m.name;
+    const qty = document.createElement("strong");
+    qty.textContent = `${m.count.toLocaleString("ru-RU")} (${formatStackBreakdown(m.count, m.stackSize)})`;
+    row.append(name, qty);
+    matList.appendChild(row);
+  }
+
+  byId("stage-list-buttons").querySelectorAll("button").forEach((btn, idx) => {
+    btn.classList.toggle("active", idx === activeStageIndex);
+  });
+}
+
+function syncStage3D(moveCamera = false) {
+  if (!viewer3D) return;
+  if (navMode !== "orbit") {
+    navMode = "orbit";
+    viewer3D.setNavigationMode("orbit");
+    fpControls.classList.add("hidden");
+    viewerFrame.classList.remove("inside-active");
+  }
+  const stage = castle.stages[activeStageIndex];
+  viewer3D.setFilter({
+    maxLayer: castle.levels,
+    layerMode: "up-to",
+    stageMode: stageVisibilityMode,
+    activeStageIndex,
+    highlightActiveStage: stageVisibilityMode === "up-to",
+    materialFilter: "all",
+    sectionFilter: "all"
+  });
+  hudReadout.textContent = `Этап ${stage.number}/${castle.stages.length} · ${stage.blockCount.toLocaleString("ru-RU")} бл.`;
+  if (moveCamera && stage?.camera) {
+    viewer3D.fitToBounds(
+      stage.bounds,
+      stage.camera.yaw,
+      stage.camera.pitch,
+      stage.camera.distanceFactor || 1.2,
+      true
+    );
+  }
+}
+
+// =========================================================================
+// TAB 4: MATERIALS MANIFEST
+// =========================================================================
+
+function populateMaterialsFilters() {
+  const scopeSelect = byId("materials-scope-select");
+  scopeSelect.replaceChildren();
+  const allOpt = document.createElement("option");
+  allOpt.value = "all";
+  allOpt.textContent = `Весь замок (${castle.totalBlocks.toLocaleString("ru-RU")} бл.)`;
+  scopeSelect.appendChild(allOpt);
+  for (const st of castle.stages) {
+    const opt = document.createElement("option");
+    opt.value = st.id;
+    opt.textContent = `${st.title} (${st.blockCount.toLocaleString("ru-RU")})`;
+    scopeSelect.appendChild(opt);
+  }
+
+  const catSelect = byId("materials-category-select");
+  catSelect.replaceChildren();
+  const allCat = document.createElement("option");
+  allCat.value = "all";
+  allCat.textContent = "Все категории";
+  catSelect.appendChild(allCat);
+  for (const cat of castle.categorySummary) {
+    const opt = document.createElement("option");
+    opt.value = cat.id;
+    opt.textContent = `${MATERIAL_CATEGORIES[cat.id] || cat.label} (${cat.count.toLocaleString("ru-RU")})`;
+    catSelect.appendChild(opt);
+  }
+}
+
+function renderMaterialsList() {
+  const listEl = byId("resource-list");
+  listEl.replaceChildren();
+
+  const source =
+    materialsScope === "all"
+      ? castle.materials
+      : castle.stages.find((s) => s.id === materialsScope)?.materials || castle.materials;
+
+  const filtered =
+    materialsCatFilter === "all"
+      ? source
+      : source.filter((m) => m.category === materialsCatFilter);
+
+  const saved = checklistState[castle.id] || {};
+  let checkedCount = 0;
+
+  for (const m of filtered) {
+    const isChecked = Boolean(saved[m.id]);
+    if (isChecked) checkedCount++;
+
+    const row = document.createElement("div");
+    row.className = "resource-item" + (isChecked ? " checked" : "");
+
     const label = document.createElement("label");
-    label.className = "resource-item";
-    const left = document.createElement("span");
-    left.className = "resource-left";
+    label.className = "resource-main";
     const checkbox = document.createElement("input");
     checkbox.type = "checkbox";
-    checkbox.checked = Boolean(state[resource.name]);
-    const name = document.createElement("span");
-    name.textContent = resource.name;
-    name.className = checkbox.checked ? "resource-done" : "";
-    const count = document.createElement("strong");
-    count.textContent = resource.count;
+    checkbox.checked = isChecked;
     checkbox.addEventListener("change", () => {
-      const next = checklistState[build.id] || {};
-      next[resource.name] = checkbox.checked;
-      checklistState[build.id] = next;
-      safeStorageSet("craftix:checklists", checklistState);
-      name.classList.toggle("resource-done", checkbox.checked);
-      updateResourceProgress(build);
+      if (!checklistState[castle.id]) checklistState[castle.id] = {};
+      checklistState[castle.id][m.id] = checkbox.checked;
+      saveChecklist(checklistState);
+      renderMaterialsList();
+      haptic("selection");
     });
-    left.append(checkbox, name);
-    label.append(left, count);
-    resourceList.appendChild(label);
+
+    const swatch = document.createElement("span");
+    swatch.className = "mat-swatch";
+    swatch.style.background = "#" + m.color.toString(16).padStart(6, "0");
+
+    const text = document.createElement("div");
+    text.className = "resource-text";
+    const name = document.createElement("span");
+    name.className = "resource-name";
+    name.textContent = m.name;
+    const stack = document.createElement("span");
+    stack.className = "resource-stack";
+    stack.textContent = formatStackBreakdown(m.count, m.stackSize);
+    text.append(name, stack);
+
+    label.append(checkbox, swatch, text);
+
+    const right = document.createElement("div");
+    right.className = "resource-right";
+    const qty = document.createElement("span");
+    qty.className = "resource-qty";
+    qty.textContent = m.count.toLocaleString("ru-RU");
+    right.appendChild(qty);
+
+    row.append(label, right);
+    listEl.appendChild(row);
   }
-  updateResourceProgress(build);
+
+  byId("resource-progress").textContent = `${checkedCount} / ${filtered.length}`;
 }
 
-function updateResourceProgress(build) {
-  const state = checklistState[build.id] || {};
-  const completed = build.resources.filter((resource) => state[resource.name]).length;
-  byId("resource-progress").textContent = completed + " / " + build.resources.length;
-}
+// =========================================================================
+// TAB SWITCHING
+// =========================================================================
 
-function openBuild(build) {
-  activeBuild = build;
-  byId("detail-title").textContent = build.title;
-  byId("detail-description").textContent = build.description;
-  byId("detail-tag").textContent = build.tag;
-  favoriteButton.textContent = favorites.has(build.id) ? "★ В избранном" : "☆ В избранное";
-  renderResourceList(build);
-
-  slider.max = String(build.levels);
-  slider.value = String(build.levels);
-  layerValue.textContent = "Все слои";
-
-  dialog.showModal();
-  createViewer(build);
-  telegram?.HapticFeedback?.impactOccurred("soft");
-}
-
-function disposeViewer() {
-  if (resizeObserver) {
-    resizeObserver.disconnect();
-    resizeObserver = null;
+function setActiveTab(tabId) {
+  activeTab = tabId;
+  if (tabId !== "stages") stopWalkthrough();
+  if (tabId !== "castle") {
+    stopLayerAutoplay();
+    layersDrawer.classList.add("hidden");
+    layersOpen = false;
+    toggleLayersBtn.textContent = "Слои";
+    toggleLayersBtn.setAttribute("aria-expanded", "false");
   }
-  pointerPositions.clear();
-  modelMeshes = [];
-  if (scene) {
-    scene.traverse((object) => {
-      if (object.geometry && object.geometry !== sharedBlockGeometry) object.geometry.dispose();
-    });
-    scene = null;
+
+  byId("tg-bottom-nav").querySelectorAll("[data-tab]").forEach((btn) => {
+    const active = btn.dataset.tab === tabId;
+    btn.classList.toggle("active", active);
+    btn.setAttribute("aria-selected", active ? "true" : "false");
+  });
+
+  document.querySelectorAll(".tab-panel").forEach((panel) => {
+    panel.classList.toggle("hidden", panel.dataset.panel !== tabId);
+  });
+
+  const show3D = tabId === "castle" || tabId === "stages";
+  viewerShell.classList.toggle("hidden", !show3D);
+
+  if (tabId === "castle") {
+    const isOrbit = navMode === "orbit";
+    fpControls.classList.toggle("hidden", isOrbit);
+    viewerFrame.classList.toggle("inside-active", !isOrbit);
+    viewer3D?.setNavigationMode(navMode);
+    applyCastleFilters();
+    if (isOrbit) updateHudForOrbit();
+  } else if (tabId === "stages") {
+    renderStageDetails();
+    syncStage3D(false);
+  } else if (tabId === "plans") {
+    renderPlansTab();
+  } else if (tabId === "materials") {
+    renderMaterialsList();
   }
-  sharedBlockGeometry?.dispose();
-  sharedBlockGeometry = null;
-  renderer?.dispose();
-  renderer = null;
-  camera = null;
-  viewerHost.replaceChildren();
+
+  updateTelegramBackButton();
 }
 
-function fitCamera() {
-  if (!scene || !camera || !renderer) return;
-  const model = scene.getObjectByName("build-model");
-  if (!model) return;
-  const bounds = new THREE.Box3().setFromObject(model);
-  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
-  cameraTarget.copy(sphere.center);
-  const vertical = THREE.MathUtils.degToRad(camera.fov);
-  const horizontal = 2 * Math.atan(Math.tan(vertical / 2) * camera.aspect);
-  const limiting = Math.max(Math.min(vertical, horizontal), 0.1);
-  cameraDistance = Math.max((sphere.radius / Math.sin(limiting)) * 1.28, 8);
-  updateCamera();
-}
+// =========================================================================
+// EVENT BINDINGS & BOOT
+// =========================================================================
 
-function updateCamera() {
-  if (!camera || !renderer) return;
-  const horizontal = Math.cos(pitch) * cameraDistance;
-  camera.position.set(
-    cameraTarget.x + Math.sin(yaw) * horizontal,
-    cameraTarget.y + Math.sin(pitch) * cameraDistance,
-    cameraTarget.z + Math.cos(yaw) * horizontal
+toggleLayersBtn.addEventListener("click", () => {
+  setLayersDrawerOpen(!layersOpen);
+});
+
+layerSlider.addEventListener("input", (e) => {
+  setInspectLayer(Number(e.target.value), true);
+});
+layerPrevBtn.addEventListener("click", () => {
+  setInspectLayer(currentLayer - 1, true);
+  haptic("selection");
+});
+layerNextBtn.addEventListener("click", () => {
+  setInspectLayer(currentLayer + 1, true);
+  haptic("selection");
+});
+layerResetBtn.addEventListener("click", () => {
+  stopLayerAutoplay();
+  layerMode = "up-to-highlight";
+  document.querySelectorAll("[data-layer-mode]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.layerMode === layerMode)
   );
-  camera.lookAt(cameraTarget);
-  renderScene();
-}
+  setInspectLayer(castle.levels, true);
+  haptic("light");
+});
+layerOpen2DBtn.addEventListener("click", () => {
+  planView = "top";
+  planY = currentLayer - 1;
+  document.querySelectorAll("[data-plan-view]").forEach((b) =>
+    b.classList.toggle("active", b.dataset.planView === "top")
+  );
+  setActiveTab("plans");
+  haptic("light");
+});
 
-function createViewer(build) {
-  disposeViewer();
-  try {
-    scene = new THREE.Scene();
-    scene.background = new THREE.Color(0x111912);
-    scene.add(new THREE.HemisphereLight(0xe9f2df, 0x344031, 2.0));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.1);
-    keyLight.position.set(8, 14, 10);
-    scene.add(keyLight);
-
-    const width = Math.max(viewerHost.clientWidth, 1);
-    const height = Math.max(viewerHost.clientHeight, 1);
-    camera = new THREE.PerspectiveCamera(42, width / height, 0.1, 300);
-    renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(width, height);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.domElement.setAttribute("aria-label", "Интерактивная 3D-модель " + build.title);
-    viewerHost.appendChild(renderer.domElement);
-
-    const blocks = createBuildBlocks(build.id);
-    const model = new THREE.Group();
-    model.name = "build-model";
-    sharedBlockGeometry = new THREE.BoxGeometry(0.98, 0.98, 0.98);
-
-    const minX = Math.min(...blocks.map((block) => block.x));
-    const maxX = Math.max(...blocks.map((block) => block.x));
-    const minZ = Math.min(...blocks.map((block) => block.z));
-    const maxZ = Math.max(...blocks.map((block) => block.z));
-    model.position.set(-(minX + maxX) / 2, 0, -(minZ + maxZ) / 2);
-
-    const grouped = new Map();
-    for (const block of blocks) {
-      const key = block.layer + "|" + block.material;
-      if (!grouped.has(key)) grouped.set(key, []);
-      grouped.get(key).push(block);
-    }
-
-    const dummy = new THREE.Object3D();
-    for (const [key, items] of grouped) {
-      const parts = key.split("|");
-      const layer = Number(parts[0]);
-      const materialName = parts[1];
-      const instanced = new THREE.InstancedMesh(sharedBlockGeometry, getMaterial(materialName), items.length);
-      instanced.userData.layer = layer;
-      items.forEach((block, index) => {
-        dummy.position.set(block.x, block.y + 0.5, block.z);
-        dummy.updateMatrix();
-        instanced.setMatrixAt(index, dummy.matrix);
-      });
-      instanced.instanceMatrix.needsUpdate = true;
-      model.add(instanced);
-      modelMeshes.push(instanced);
-    }
-    scene.add(model);
-
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(40, 40),
-      new THREE.MeshStandardMaterial({ color: 0x26372a, roughness: 1 })
-    );
-    ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.56;
-    scene.add(ground);
-
-    yaw = 0.72;
-    pitch = 0.48;
-    fitCamera();
-
-    const canvas = renderer.domElement;
-    canvas.style.touchAction = "none";
-    canvas.addEventListener("contextmenu", (event) => event.preventDefault());
-    canvas.addEventListener("pointerdown", (event) => {
-      canvas.setPointerCapture(event.pointerId);
-      pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      if (pointerPositions.size === 2) {
-        const points = Array.from(pointerPositions.values());
-        lastPinchDistance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-      }
-    });
-    canvas.addEventListener("pointermove", (event) => {
-      const previous = pointerPositions.get(event.pointerId);
-      if (!previous) return;
-      const dx = event.clientX - previous.x;
-      const dy = event.clientY - previous.y;
-      pointerPositions.set(event.pointerId, { x: event.clientX, y: event.clientY });
-
-      if (pointerPositions.size >= 2) {
-        const points = Array.from(pointerPositions.values());
-        const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y);
-        if (lastPinchDistance > 0 && distance > 0) {
-          cameraDistance *= lastPinchDistance / distance;
-          cameraDistance = THREE.MathUtils.clamp(cameraDistance, 5, 80);
-        }
-        lastPinchDistance = distance;
-      } else {
-        yaw -= dx * 0.008;
-        pitch = THREE.MathUtils.clamp(pitch + dy * 0.006, 0.12, 1.22);
-      }
-      updateCamera();
-    });
-    const releasePointer = (event) => {
-      pointerPositions.delete(event.pointerId);
-      lastPinchDistance = 0;
-    };
-    canvas.addEventListener("pointerup", releasePointer);
-    canvas.addEventListener("pointercancel", releasePointer);
-    canvas.addEventListener("wheel", (event) => {
-      event.preventDefault();
-      cameraDistance = THREE.MathUtils.clamp(cameraDistance * (event.deltaY > 0 ? 1.08 : 0.92), 5, 80);
-      updateCamera();
-    }, { passive: false });
-
-    resizeObserver = new ResizeObserver(() => {
-      if (!renderer || !camera) return;
-      const nextWidth = Math.max(viewerHost.clientWidth, 1);
-      const nextHeight = Math.max(viewerHost.clientHeight, 1);
-      camera.aspect = nextWidth / nextHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(nextWidth, nextHeight);
-      fitCamera();
-    });
-    resizeObserver.observe(viewerHost);
-    updateLayerVisibility();
-  } catch (error) {
-    console.error("Could not create the 3D viewer:", error);
-    viewerHost.innerHTML = '<p class="viewer-error">Не удалось открыть 3D-модель. Попробуй закрыть и открыть постройку ещё раз.</p>';
+layerAutoplayBtn.addEventListener("click", () => {
+  if (layerAutoPlaying) {
+    stopLayerAutoplay();
+    return;
   }
-}
-
-function closeBuild() {
-  dialog.close();
-  disposeViewer();
-  activeBuild = null;
-}
-
-categoryRow.addEventListener("click", (event) => {
-  const button = event.target.closest("[data-category]");
-  if (!button) return;
-  activeCategory = button.dataset.category;
-  categoryRow.querySelectorAll("[data-category]").forEach((chip) => {
-    chip.classList.toggle("active", chip === button);
-    chip.setAttribute("aria-pressed", chip === button ? "true" : "false");
-  });
-  renderCatalog();
+  layerAutoPlaying = true;
+  layerAutoplayBtn.textContent = "❚❚ Пауза";
+  if (currentLayer >= castle.levels) {
+    setInspectLayer(1, false);
+  } else {
+    updateLayerUI();
+    applyCastleFilters();
+  }
+  scheduleNextAutoLayer();
+  haptic("light");
 });
 
-searchInput.addEventListener("input", renderCatalog);
-slider.addEventListener("input", updateLayerVisibility);
-closeButton.addEventListener("click", closeBuild);
-dialog.addEventListener("click", (event) => {
-  if (event.target === dialog) closeBuild();
-});
-favoriteButton.addEventListener("click", () => {
-  if (!activeBuild) return;
-  toggleFavorite(activeBuild.id);
-  favoriteButton.textContent = favorites.has(activeBuild.id) ? "★ В избранном" : "☆ В избранное";
-  renderCatalog();
-});
-
-document.querySelectorAll("[data-view]").forEach((button) => {
-  button.addEventListener("click", () => {
-    activeView = button.dataset.view;
-    updateNavigation();
-    renderCatalog();
-    document.querySelector(".catalog-section").scrollIntoView({ behavior: "smooth", block: "start" });
+document.querySelectorAll("[data-layer-speed]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    layerAutoSpeed = Number(btn.dataset.layerSpeed) || 1;
+    document.querySelectorAll("[data-layer-speed]").forEach((b) => b.classList.toggle("active", b === btn));
   });
 });
 
-async function loadCatalog() {
-  try {
-    const response = await fetch("./data/builds.json", { cache: "no-cache" });
-    if (!response.ok) throw new Error("Catalog request failed: " + response.status);
-    const catalog = await response.json();
-    if (!Array.isArray(catalog) || catalog.length === 0) throw new Error("Catalog is empty");
-    for (const build of catalog) {
-      if (!build.id || !build.title || !Array.isArray(build.resources)) {
-        throw new Error("Invalid build catalog entry");
-      }
-      createBuildBlocks(build.id);
+document.querySelectorAll("[data-layer-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    layerMode = btn.dataset.layerMode;
+    document.querySelectorAll("[data-layer-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+    if (layerMode === "only-layer" && currentLayer >= castle.levels) {
+      setInspectLayer(3, false);
+    } else {
+      updateLayerUI();
+      applyCastleFilters();
     }
-    builds = catalog;
-    updateNavigation();
-    renderCatalog();
-  } catch (error) {
-    console.error("Could not load Craftix catalog:", error);
-    catalogGrid.innerHTML = '<p class="catalog-empty">Не удалось загрузить каталог. Обнови приложение и попробуй снова.</p>';
-    catalogCount.textContent = "Ошибка загрузки";
+    haptic("selection");
+  });
+});
+
+blockInspectClose.addEventListener("click", () => {
+  blockInspectToast.classList.add("hidden");
+});
+
+modeOutsideBtn.addEventListener("click", () => setCastleNavMode("orbit"));
+modeFlyBtn.addEventListener("click", () => setCastleNavMode("fly"));
+modeInsideBtn.addEventListener("click", () => setCastleNavMode("walk"));
+
+orbitAutoBtn.addEventListener("click", () => {
+  viewer3D?.setAutoOrbit(!viewer3D.autoOrbit);
+  haptic("light");
+});
+
+viewerSectionSelect.addEventListener("change", () => {
+  applyCastleFilters();
+  const secId = viewerSectionSelect.value;
+  if (secId === "all") {
+    viewer3D?.setCameraPreset("iso");
+  } else {
+    const sec = castle.sections.find((s) => s.id === secId);
+    if (sec) viewer3D?.fitToBounds(sec.bounds, 0.72, 0.45, 1.35, true);
   }
+});
+viewerQualitySelect.addEventListener("change", () => {
+  viewer3D?.setQualityMode(viewerQualitySelect.value);
+});
+
+document.querySelectorAll("[data-cam]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    viewer3D?.setCameraPreset(btn.dataset.cam);
+    haptic("selection");
+  });
+});
+
+// Plans tab events
+document.querySelectorAll("[data-plan-view]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    planView = btn.dataset.planView;
+    document.querySelectorAll("[data-plan-view]").forEach((b) => b.classList.toggle("active", b === btn));
+    redrawPlan();
+    haptic("selection");
+  });
+});
+
+byId("plan-y-slider").addEventListener("input", (e) => {
+  planY = Number(e.target.value);
+  currentLayer = planY + 1;
+  redrawPlan();
+});
+byId("plan-zoom-in").addEventListener("click", () => {
+  if (!mainPlanCanvas) return;
+  const nextZoom = Math.min(4, mainPlanCanvas.zoom * 1.25);
+  mainPlanCanvas.setState({ zoom: nextZoom });
+  byId("plan-zoom-reset").textContent = `${Math.round(nextZoom * 100)}%`;
+});
+byId("plan-zoom-out").addEventListener("click", () => {
+  if (!mainPlanCanvas) return;
+  const nextZoom = Math.max(0.5, mainPlanCanvas.zoom / 1.25);
+  mainPlanCanvas.setState({ zoom: nextZoom });
+  byId("plan-zoom-reset").textContent = `${Math.round(nextZoom * 100)}%`;
+});
+byId("plan-zoom-reset").addEventListener("click", () => {
+  if (!mainPlanCanvas) return;
+  mainPlanCanvas.setState({ zoom: 1 });
+  byId("plan-zoom-reset").textContent = "100%";
+});
+
+for (const [id, axis] of [["world-offset-x", "x"], ["world-offset-y", "y"], ["world-offset-z", "z"]]) {
+  byId(id).addEventListener("input", (e) => {
+    const v = Number(e.target.value);
+    worldOffset[axis] = Number.isFinite(v) ? Math.round(v) : 0;
+    renderSectionsTable();
+    redrawPlan();
+    if (layersOpen) updateLayerUI();
+  });
 }
 
-if (telegram) {
-  telegram.ready();
-  telegram.expand();
-  if (telegram.themeParams?.bg_color) {
-    document.documentElement.style.setProperty("--bg", telegram.themeParams.bg_color);
+// Stages tab events
+byId("stage-prev-btn").addEventListener("click", () => {
+  stopWalkthrough();
+  if (activeStageIndex > 0) {
+    activeStageIndex--;
+    renderStageDetails();
+    syncStage3D(true);
+    haptic("selection");
   }
-}
+});
+byId("stage-next-btn").addEventListener("click", () => {
+  stopWalkthrough();
+  if (activeStageIndex < castle.stages.length - 1) {
+    activeStageIndex++;
+    renderStageDetails();
+    syncStage3D(true);
+    haptic("selection");
+  }
+});
 
-// Keep catalog data relative; texture assets are shared from the published Pages resource pack.
-loadCatalog();
+document.querySelectorAll("[data-stage-mode]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    stageVisibilityMode = btn.dataset.stageMode;
+    document.querySelectorAll("[data-stage-mode]").forEach((b) => b.classList.toggle("active", b === btn));
+    syncStage3D(false);
+    haptic("selection");
+  });
+});
+
+byId("wt-play-btn").addEventListener("click", () => {
+  if (walkthroughPlaying) {
+    stopWalkthrough();
+    return;
+  }
+  walkthroughPlaying = true;
+  if (activeStageIndex >= castle.stages.length - 1) activeStageIndex = 0;
+  stageVisibilityMode = "up-to";
+  document.querySelectorAll("[data-stage-mode]").forEach((b) => b.classList.toggle("active", b.dataset.stageMode === "up-to"));
+  byId("wt-play-btn").textContent = "❚❚ Пауза";
+  renderStageDetails();
+  syncStage3D(true);
+  scheduleWalkthroughNext();
+  haptic("light");
+});
+
+document.querySelectorAll("[data-wt-speed]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    walkthroughSpeed = Number(btn.dataset.wtSpeed) || 1;
+    document.querySelectorAll("[data-wt-speed]").forEach((b) => b.classList.toggle("active", b === btn));
+  });
+});
+
+// Materials tab events
+byId("materials-scope-select").addEventListener("change", (e) => {
+  materialsScope = e.target.value;
+  renderMaterialsList();
+});
+byId("materials-category-select").addEventListener("change", (e) => {
+  materialsCatFilter = e.target.value;
+  renderMaterialsList();
+});
+
+// Bottom Navigation
+byId("tg-bottom-nav").addEventListener("click", (event) => {
+  const btn = event.target.closest("[data-tab]");
+  if (!btn) return;
+  setActiveTab(btn.dataset.tab);
+  haptic("selection");
+});
+
+// Boot Black Cliff Citadel immediately
+populateOutsideControls();
+renderRoomsStrip();
+renderStagesButtons();
+populateMaterialsFilters();
+initVirtualJoystick();
+init3DViewer();
+setActiveTab("castle");

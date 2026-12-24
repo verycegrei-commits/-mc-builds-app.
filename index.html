@@ -4,100 +4,311 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0d120e" />
-  <meta name="description" content="Craftix — каталог Minecraft-построек с интерактивными 3D-моделями, слоями и списками ресурсов." />
-  <title>Craftix — Minecraft Builds</title>
+  <meta name="description" content="Цитадель Чёрного Утёса — Telegram Mini App: свободный полёт вокруг и внутри 3D-замка Minecraft, автопереключение слоёв, 2D-чертежи по координатам и точный подсчёт блоков." />
+  <title>Цитадель Чёрного Утёса — Craftix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
   <link rel="stylesheet" href="./styles.css" />
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
 </head>
 <body>
-  <div class="app-shell">
-    <header class="topbar">
-      <a class="brand" href="#" aria-label="Craftix — главная">
-        <span class="brand-mark">C</span>
-        <span>Craft<span class="brand-accent">ix</span></span>
-      </a>
-      <span class="telegram-pill" id="connection-status">MINECRAFT BUILDS</span>
+  <div class="tg-app" id="tg-app">
+    <header class="tg-topbar">
+      <div class="tg-brand">
+        <span class="brand-mark" aria-hidden="true">C</span>
+        <span class="brand-title">Цитадель Чёрного Утёса</span>
+      </div>
+      <button class="primary-btn compact-btn" id="toggle-layers-btn" type="button" aria-expanded="false">Слои</button>
     </header>
 
-    <main>
-      <section class="hero">
-        <p class="eyebrow">ТВОЯ МАСТЕРСКАЯ MINECRAFT</p>
-        <h1>Строй.<br /><span>Изучай.</span> Собирай.</h1>
-        <p class="hero-copy">Выбирай постройку, вращай 3D-модель, разбирай её по слоям и отмечай нужные блоки.</p>
-        <label class="search-wrap" aria-label="Поиск построек">
-          <span aria-hidden="true">⌕</span>
-          <input id="search-input" type="search" placeholder="Найти постройку..." autocomplete="off" />
-        </label>
+    <main class="tg-main">
+      <!-- Persistent 3D Viewport shown on Castle and Stages tabs -->
+      <section class="viewer-shell" id="viewer-shell" aria-label="3D-замок Цитадель Чёрного Утёса">
+        <div class="viewer-frame" id="viewer-frame">
+          <div id="viewer" aria-label="Интерактивная 3D-модель замка">
+            <p class="viewer-loading">Загружаем Цитадель Чёрного Утёса...</p>
+          </div>
+
+          <div class="viewer-hud-top">
+            <span class="hud-readout" id="hud-readout">128 × 56 × 96</span>
+            <span class="hud-progress hidden" id="viewer-progress" aria-live="polite"></span>
+          </div>
+
+          <!-- Tap-a-block 3D Inspector Bar -->
+          <div class="block-inspect-toast hidden" id="block-inspect-toast" aria-live="polite">
+            <span id="block-inspect-text"></span>
+            <button class="toast-close" id="block-inspect-close" type="button" aria-label="Скрыть подсказку блока">✕</button>
+          </div>
+
+          <!-- First-Person / Free-Flight Touch Controls (visible in Fly & Walk modes) -->
+          <div class="fp-controls hidden" id="fp-controls" aria-label="Управление полётом и прогулкой">
+            <div class="joystick-zone" id="joystick-zone" role="application" aria-label="Джойстик движения">
+              <div class="joystick-base">
+                <div class="joystick-knob" id="joystick-knob"></div>
+              </div>
+            </div>
+
+            <div class="fp-actions">
+              <button class="fp-action-btn hidden" id="fp-auto-orbit-btn" type="button" aria-pressed="false">Автооблёт</button>
+              <button class="fp-action-btn fp-jump-btn" id="fp-jump-btn" type="button">Прыжок</button>
+              <div class="fp-vert-group hidden" id="fp-vert-group">
+                <button class="fp-action-btn fp-vert-btn" id="fp-up-btn" type="button" aria-label="Лететь вверх">▲</button>
+                <button class="fp-action-btn fp-vert-btn" id="fp-down-btn" type="button" aria-label="Лететь вниз">▼</button>
+              </div>
+            </div>
+          </div>
+
+          <p class="viewer-hint" id="viewer-hint">Вращай пальцем · Нажми на блок — координаты</p>
+        </div>
       </section>
 
-      <section class="catalog-section" aria-labelledby="catalog-title">
-        <div class="section-heading">
+      <!-- ALWAYS-ACCESSIBLE BUILDER LAYERS DRAWER (works in Outside, Fly, and Inside modes!) -->
+      <section class="layers-drawer hidden" id="layers-drawer" aria-label="Послойный строительный режим">
+        <div class="layers-head">
           <div>
-            <p class="eyebrow">КОЛЛЕКЦИЯ CRAFTIX</p>
-            <h2 id="catalog-title">Постройки</h2>
+            <strong id="layer-value">Слой 56 / 56 (Y = 55)</strong>
+            <span class="muted-meta" id="layer-world-meta">Мир Y = 119</span>
           </div>
-          <span class="count-label" id="build-count">Загрузка...</span>
+          <div class="layers-head-actions">
+            <button class="seg-btn" id="layer-open-2d-btn" type="button">2D-схема</button>
+            <button class="seg-btn" id="layer-reset-btn" type="button">Весь</button>
+          </div>
         </div>
 
-        <div class="category-row" id="category-row" role="group" aria-label="Категории построек">
-          <button class="chip active" type="button" data-category="all" aria-pressed="true">Все</button>
-          <button class="chip" type="button" data-category="house" aria-pressed="false">Дома</button>
-          <button class="chip" type="button" data-category="medieval" aria-pressed="false">Средневековье</button>
-          <button class="chip" type="button" data-category="modern" aria-pressed="false">Современные</button>
+        <div class="layer-stepper-row">
+          <button class="step-btn" id="layer-prev-btn" type="button" aria-label="Слой ниже">−1</button>
+          <input id="layer-slider" type="range" min="1" max="56" value="56" aria-label="Выбор слоя по высоте Y" />
+          <button class="step-btn" id="layer-next-btn" type="button" aria-label="Слой выше">+1</button>
         </div>
 
-        <div class="build-grid" id="build-grid" aria-live="polite"></div>
-        <p class="fine-print catalog-note">Списки материалов ориентировочные. Фактический расход зависит от выбранной отделки и версии Minecraft.</p>
+        <div class="layers-auto-row">
+          <button class="primary-btn compact-btn" id="layer-autoplay-btn" type="button">▶ Автослои</button>
+          <div class="btn-group" role="group" aria-label="Скорость переключения слоёв">
+            <button class="seg-btn" type="button" data-layer-speed="0.5">0.5×</button>
+            <button class="seg-btn active" type="button" data-layer-speed="1">1×</button>
+            <button class="seg-btn" type="button" data-layer-speed="2">2×</button>
+            <button class="seg-btn" type="button" data-layer-speed="4">4×</button>
+          </div>
+        </div>
+
+        <div class="layer-mode-row" role="group" aria-label="Отображение слоёв">
+          <button class="seg-btn active" type="button" data-layer-mode="up-to-highlight">Подсветка слоя</button>
+          <button class="seg-btn" type="button" data-layer-mode="only-layer">Только этот слой</button>
+          <button class="seg-btn" type="button" data-layer-mode="up-to">Обычный</button>
+        </div>
+
+        <div class="layer-materials-summary" id="layer-materials-summary"></div>
+      </section>
+
+      <!-- TAB 1: CASTLE (OUTSIDE | FLY | INSIDE) -->
+      <section class="tab-panel" id="panel-castle" data-panel="castle">
+        <div class="mode-strip three-modes" role="tablist" aria-label="Режим осмотра замка">
+          <button class="seg-btn active" id="mode-outside-btn" type="button" data-nav-mode="orbit">Снаружи</button>
+          <button class="seg-btn" id="mode-fly-btn" type="button" data-nav-mode="fly">Полёт</button>
+          <button class="seg-btn" id="mode-inside-btn" type="button" data-nav-mode="walk">Внутри</button>
+        </div>
+
+        <!-- Fly & Inside Quick Room / Vantage Strip -->
+        <div class="inside-panel hidden" id="inside-panel">
+          <div class="panel-head-row">
+            <h2 class="panel-title" id="fp-panel-title">Точки облёта и залы</h2>
+            <span class="muted-meta" id="inside-coords-label">X:64 Y:26 Z:108</span>
+          </div>
+          <div class="rooms-strip" id="rooms-strip" role="group" aria-label="Точки телепортации по замку"></div>
+          <p class="room-desc" id="room-desc"></p>
+          <p class="fine-print" id="fp-help-text">Джойстик слева — полёт · Экран — поворот камеры · ▲/▼ — высота · Нажми на любой блок для координат.</p>
+        </div>
+
+        <!-- Outside Castle Quick Controls -->
+        <div class="outside-panel" id="outside-panel">
+          <div class="controls-grid">
+            <div class="control-card">
+              <div class="control-head">
+                <span>Ракурс и облёт</span>
+                <span class="muted-meta" id="viewer-stats"></span>
+              </div>
+              <div class="btn-group">
+                <button class="seg-btn" id="orbit-auto-btn" type="button" aria-pressed="false">↻ Автооблёт</button>
+                <button class="seg-btn" type="button" data-cam="iso">Изометрия</button>
+                <button class="seg-btn" type="button" data-cam="front">Ворота</button>
+                <button class="seg-btn" type="button" data-cam="side">Сбоку</button>
+                <button class="seg-btn" type="button" data-cam="top">Сверху</button>
+              </div>
+            </div>
+
+            <div class="control-card two-col">
+              <label class="select-field">
+                <span>Секция замка</span>
+                <select id="viewer-section-select"></select>
+              </label>
+              <label class="select-field">
+                <span>Графика</span>
+                <select id="viewer-quality-select">
+                  <option value="auto">Авто (Telegram)</option>
+                  <option value="high">Полная</option>
+                  <option value="mobile">Облегчённая</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div class="kpi-strip" id="castle-kpis"></div>
+        </div>
+      </section>
+
+      <!-- TAB 2: 2D PLANS & COORDINATES -->
+      <section class="tab-panel hidden" id="panel-plans" data-panel="plans">
+        <div class="panel-head-row">
+          <h2 class="panel-title">Чертежи и координаты</h2>
+          <span class="muted-meta" id="origin-facing-label"></span>
+        </div>
+
+        <div class="plan-toolbar">
+          <div class="btn-group" role="group" aria-label="Проекция чертежа">
+            <button class="seg-btn active" type="button" data-plan-view="top">Сверху (X×Z)</button>
+            <button class="seg-btn" type="button" data-plan-view="front">Спереди (X×Y)</button>
+            <button class="seg-btn" type="button" data-plan-view="side">Сбоку (Z×Y)</button>
+          </div>
+          <div class="btn-group" role="group" aria-label="Масштаб сетки">
+            <button class="seg-btn" id="plan-zoom-out" type="button" aria-label="Уменьшить сетку">−</button>
+            <button class="seg-btn" id="plan-zoom-reset" type="button">100%</button>
+            <button class="seg-btn" id="plan-zoom-in" type="button" aria-label="Увеличить сетку">+</button>
+          </div>
+        </div>
+
+        <div class="plan-floor-controls" id="plan-top-controls">
+          <div class="floor-chips" id="plan-floor-buttons"></div>
+          <div class="control-card">
+            <div class="control-head">
+              <span>Слой высоты Y</span>
+              <strong id="plan-y-label">Y = 2</strong>
+            </div>
+            <input id="plan-y-slider" type="range" min="0" max="55" value="2" aria-label="Выбор слоя Y на плане" />
+            <p class="block-note" id="plan-contour-summary"></p>
+          </div>
+        </div>
+
+        <div class="plan-canvas-scroll">
+          <canvas id="plan-canvas" aria-label="2D-план замка с координатной сеткой"></canvas>
+        </div>
+
+        <div class="inspector-bar" id="plan-inspector">
+          Нажми на любую клетку чертежа, чтобы узнать точные координаты блока и материал.
+        </div>
+
+        <div class="control-card">
+          <div class="control-head">
+            <span>Перенос в свой мир Minecraft</span>
+            <span class="muted-meta">Угол (0, 0, 0)</span>
+          </div>
+          <div class="coord-transfer-grid">
+            <label class="coord-input">
+              <span>X₀</span>
+              <input id="world-offset-x" type="number" value="0" step="1" />
+            </label>
+            <label class="coord-input">
+              <span>Y₀</span>
+              <input id="world-offset-y" type="number" value="64" step="1" />
+            </label>
+            <label class="coord-input">
+              <span>Z₀</span>
+              <input id="world-offset-z" type="number" value="0" step="1" />
+            </label>
+          </div>
+        </div>
+
+        <div class="table-scroll">
+          <table class="spec-table" aria-label="Секции Цитадели Чёрного Утёса">
+            <thead>
+              <tr>
+                <th>Секция</th>
+                <th>Координаты</th>
+                <th>Размер</th>
+                <th>Блоков</th>
+              </tr>
+            </thead>
+            <tbody id="overview-sections-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- TAB 3: CONSTRUCTION STAGES + INTERACTIVE PLAN PLAYBACK -->
+      <section class="tab-panel hidden" id="panel-stages" data-panel="stages">
+        <div class="stage-nav-bar">
+          <button class="secondary-btn" id="stage-prev-btn" type="button">← Назад</button>
+          <span class="stage-counter" id="stage-counter">Этап 1 / 9</span>
+          <button class="primary-btn" id="stage-next-btn" type="button">Далее →</button>
+        </div>
+
+        <div class="walkthrough-bar">
+          <button class="secondary-btn" id="wt-play-btn" type="button">▶ Автопросмотр этапов</button>
+          <div class="btn-group" role="group" aria-label="Скорость автопросмотра">
+            <button class="seg-btn active" type="button" data-wt-speed="1">1×</button>
+            <button class="seg-btn" type="button" data-wt-speed="2">2×</button>
+            <button class="seg-btn" type="button" data-wt-speed="4">4×</button>
+          </div>
+        </div>
+
+        <div class="stage-visibility-bar">
+          <button class="seg-btn active" type="button" data-stage-mode="up-to">С прошлыми</button>
+          <button class="seg-btn" type="button" data-stage-mode="only-active">Только этот</button>
+          <button class="seg-btn" type="button" data-stage-mode="all">Весь замок</button>
+        </div>
+
+        <div class="stage-pills-list" id="stage-list-buttons"></div>
+
+        <div class="stage-detail-card">
+          <h3 id="stage-title">Этап</h3>
+          <p class="block-note" id="stage-description"></p>
+          <div class="stage-metrics-grid" id="stage-metrics"></div>
+          <div class="stage-materials-list" id="stage-materials-list"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: MATERIALS & STACKS -->
+      <section class="tab-panel hidden" id="panel-materials" data-panel="materials">
+        <div class="panel-head-row">
+          <h2 class="panel-title">Материалы замка</h2>
+          <span class="res-count" id="resource-progress">0 / 0</span>
+        </div>
+
+        <div class="materials-toolbar">
+          <label class="select-field">
+            <span>Объём</span>
+            <select id="materials-scope-select"></select>
+          </label>
+          <label class="select-field">
+            <span>Категория</span>
+            <select id="materials-category-select"></select>
+          </label>
+        </div>
+
+        <div class="resource-list" id="resource-list"></div>
+        <p class="fine-print">Отметки сохраняются локально на устройстве. Размеры стаков соответствуют Minecraft (64 / 16 / 1).</p>
       </section>
     </main>
+
+    <!-- Telegram Native Bottom Tab Bar (Thumb Zone) -->
+    <nav class="tg-bottom-nav" id="tg-bottom-nav" role="tablist" aria-label="Навигация по замку">
+      <button class="tg-nav-btn active" type="button" role="tab" data-tab="castle" aria-selected="true">
+        <span class="nav-glyph" aria-hidden="true">◈</span>
+        <span>Замок</span>
+      </button>
+      <button class="tg-nav-btn" type="button" role="tab" data-tab="plans" aria-selected="false">
+        <span class="nav-glyph" aria-hidden="true">▦</span>
+        <span>Планы</span>
+      </button>
+      <button class="tg-nav-btn" type="button" role="tab" data-tab="stages" aria-selected="false">
+        <span class="nav-glyph" aria-hidden="true">▤</span>
+        <span>Этапы</span>
+      </button>
+      <button class="tg-nav-btn" type="button" role="tab" data-tab="materials" aria-selected="false">
+        <span class="nav-glyph" aria-hidden="true">☰</span>
+        <span>Материалы</span>
+      </button>
+    </nav>
   </div>
-
-  <nav class="bottom-nav" aria-label="Основная навигация">
-    <button class="nav-item selected" type="button" data-view="catalog" aria-current="page">
-      <span aria-hidden="true">▦</span>Каталог
-    </button>
-    <button class="nav-item" type="button" data-view="favorites" aria-current="false">
-      <span aria-hidden="true">☆</span>Избранное
-    </button>
-  </nav>
-
-  <dialog class="build-dialog" id="build-dialog" aria-labelledby="detail-title">
-    <div class="dialog-head">
-      <div>
-        <p class="eyebrow" id="detail-tag">MINECRAFT BUILD</p>
-        <span class="dialog-brand">CRAFTIX 3D VIEWER</span>
-      </div>
-      <button class="icon-button" id="close-dialog" type="button" aria-label="Закрыть">✕</button>
-    </div>
-
-    <div class="dialog-content">
-      <h2 id="detail-title">Постройка</h2>
-      <p class="muted" id="detail-description"></p>
-
-      <div class="viewer-frame">
-        <div id="viewer" aria-label="Интерактивная 3D-модель">
-          <p class="viewer-loading">Загружаем 3D-модель...</p>
-        </div>
-        <p class="viewer-hint">Проведи пальцем, чтобы вращать · Сведи или разведи два пальца, чтобы изменить масштаб</p>
-      </div>
-
-      <div class="layer-control">
-        <div class="layer-label">
-          <span>Разбор по слоям</span>
-          <strong id="layer-value">Все слои</strong>
-        </div>
-        <input id="layer-slider" type="range" min="1" max="9" value="9" aria-label="Показать слои постройки" />
-      </div>
-
-      <div class="resource-head">
-        <h3>Материалы</h3>
-        <span class="res-count" id="resource-progress">0 / 0</span>
-      </div>
-      <div class="resource-list" id="resource-list"></div>
-      <button class="save-build-button" id="save-build" type="button">☆ В избранное</button>
-      <p class="fine-print">Отмеченные материалы и избранное сохраняются на этом устройстве.</p>
-    </div>
-  </dialog>
 
   <script type="module" src="./app.js"></script>
 </body>
